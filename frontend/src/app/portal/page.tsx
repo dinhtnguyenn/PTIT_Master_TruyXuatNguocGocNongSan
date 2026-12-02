@@ -1277,6 +1277,7 @@ export default function SupplyChainPortalPage() {
               <textarea
                 rows={2}
                 required
+                placeholder="Ví dụ: Phân hữu cơ vi sinh, chế phẩm sinh học phòng trừ sâu bệnh..."
                 value={producerForm.farmingSupplies}
                 onChange={(e) => setProducerForm({ ...producerForm, farmingSupplies: e.target.value })}
                 className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
