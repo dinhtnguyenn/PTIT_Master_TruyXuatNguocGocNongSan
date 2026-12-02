@@ -22,7 +22,6 @@ import {
 import QRCode from 'qrcode';
 import QrScannerModal from '../../components/QrScannerModal';
 import CopyableAddress from '../../components/CopyableAddress';
-import { DateInput, DateTimeInput } from '../../components/DateInput';
 import {
   connectWallet,
   truncateAddress,
@@ -1256,19 +1255,21 @@ export default function SupplyChainPortalPage() {
             </div>
             <div>
               <label className="block text-slate-600 font-medium mb-1">Ngày bắt đầu canh tác *</label>
-              <DateInput
+              <input
+                type="date"
                 required
                 value={producerForm.cultivationStartDate}
-                onChange={(val) => setProducerForm({ ...producerForm, cultivationStartDate: val })}
+                onChange={(e) => setProducerForm({ ...producerForm, cultivationStartDate: e.target.value })}
                 className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
               />
             </div>
             <div>
               <label className="block text-slate-600 font-medium mb-1">Ngày thu hoạch *</label>
-              <DateInput
+              <input
+                type="date"
                 required
                 value={producerForm.harvestDate}
-                onChange={(val) => setProducerForm({ ...producerForm, harvestDate: val })}
+                onChange={(e) => setProducerForm({ ...producerForm, harvestDate: e.target.value })}
                 className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
               />
             </div>
@@ -1380,19 +1381,21 @@ export default function SupplyChainPortalPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-slate-600 font-medium mb-1">Ngày cấp *</label>
-                    <DateInput
+                    <input
+                      type="date"
                       required
                       value={inspectorForm.issuedDate}
-                      onChange={(val) => setInspectorForm({ ...inspectorForm, issuedDate: val })}
+                      onChange={(e) => setInspectorForm({ ...inspectorForm, issuedDate: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
                   <div>
                     <label className="block text-slate-600 font-medium mb-1">Ngày hết hạn *</label>
-                    <DateInput
+                    <input
+                      type="date"
                       required
                       value={inspectorForm.expiryDate}
-                      onChange={(val) => setInspectorForm({ ...inspectorForm, expiryDate: val })}
+                      onChange={(e) => setInspectorForm({ ...inspectorForm, expiryDate: e.target.value })}
                       className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
@@ -1543,19 +1546,21 @@ export default function SupplyChainPortalPage() {
                 <div className="grid grid-cols-2 gap-2">
                   <div>
                     <label className="block text-slate-600 font-medium mb-1">Thời gian khởi hành *</label>
-                    <DateTimeInput
+                    <input
+                      type="datetime-local"
                       required
                       value={logisticsForm.departureTime}
-                      onChange={(val) => setLogisticsForm({ ...logisticsForm, departureTime: val })}
+                      onChange={(e) => setLogisticsForm({ ...logisticsForm, departureTime: e.target.value })}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
                   <div>
                     <label className="block text-slate-600 font-medium mb-1">Thời gian hoàn tất *</label>
-                    <DateTimeInput
+                    <input
+                      type="datetime-local"
                       required
                       value={logisticsForm.completionTime}
-                      onChange={(val) => setLogisticsForm({ ...logisticsForm, completionTime: val })}
+                      onChange={(e) => setLogisticsForm({ ...logisticsForm, completionTime: e.target.value })}
                       className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
                     />
                   </div>
@@ -1678,10 +1683,11 @@ export default function SupplyChainPortalPage() {
                 </div>
                 <div>
                   <label className="block text-slate-600 font-medium mb-1">Thời gian tiếp nhận *</label>
-                  <DateTimeInput
+                  <input
+                    type="datetime-local"
                     required
                     value={distributorForm.receivedTime}
-                    onChange={(val) => setDistributorForm({ ...distributorForm, receivedTime: val })}
+                    onChange={(e) => setDistributorForm({ ...distributorForm, receivedTime: e.target.value })}
                     className="w-full px-2 py-1.5 rounded-lg border border-slate-300 text-xs"
                   />
                 </div>
