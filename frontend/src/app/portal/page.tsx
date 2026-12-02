@@ -44,6 +44,10 @@ import {
 import { useToast } from '../../components/ToastProvider';
 import { ethers } from 'ethers';
 
+function generateBatchId(): string {
+  return `BATCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
+}
+
 export default function SupplyChainPortalPage() {
   const { toast } = useToast();
   const [account, setAccount] = useState<string | null>(null);
@@ -130,7 +134,7 @@ export default function SupplyChainPortalPage() {
     productImageUrl: string;
     productImageCid: string;
   }>({
-    batchId: '',
+    batchId: generateBatchId(),
     productName: '',
     category: '',
     quantity: '',
@@ -738,7 +742,7 @@ export default function SupplyChainPortalPage() {
       } catch (err) {}
 
       setProducerForm({
-        batchId: '',
+        batchId: generateBatchId(),
         productName: '',
         category: '',
         quantity: '',
@@ -1178,28 +1182,13 @@ export default function SupplyChainPortalPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-slate-800 font-bold">Mã lô hàng *</label>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setProducerForm((f) => ({
-                      ...f,
-                      batchId: `BATCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`,
-                    }))
-                  }
-                  className="text-[11px] text-emerald-600 hover:text-emerald-700 font-medium cursor-pointer"
-                >
-                  + Tạo mã tự động
-                </button>
-              </div>
+              <label className="block text-slate-800 font-bold mb-1">Mã lô hàng *</label>
               <input
                 type="text"
                 required
-                placeholder="Ví dụ: BATCH-2026-0001"
+                readOnly
                 value={producerForm.batchId}
-                onChange={(e) => setProducerForm({ ...producerForm, batchId: e.target.value })}
-                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono font-bold"
+                className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-mono bg-slate-100 cursor-not-allowed select-all"
               />
             </div>
             <div>
@@ -1829,13 +1818,6 @@ export default function SupplyChainPortalPage() {
             >
               <Download className="w-3.5 h-3.5" /> Tải ảnh Mã QR về máy
             </a>
-            <Link
-              href={`/trace/${createdBatchModal.batchId}`}
-              target="_blank"
-              className="w-full py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition"
-            >
-              <ExternalLink className="w-3.5 h-3.5" /> Xem chi tiết sản phẩm
-            </Link>
             <button
               type="button"
               onClick={() => {
