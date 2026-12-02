@@ -33,11 +33,56 @@ function formatImageUrl(url?: string | null): string {
   return `${host}${url.startsWith('/') ? '' : '/'}${url}`;
 }
 
+function StageCardHeader({
+  title,
+  timestamp,
+  txHash,
+  explorerUrl,
+}: {
+  title: string;
+  timestamp?: string | number | null;
+  txHash?: string | null;
+  explorerUrl: string;
+}) {
+  return (
+    <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {timestamp && (
+          <>
+            <span className="text-[11px] text-slate-500 font-normal flex items-center gap-1" title="Thời gian thực hiện">
+              <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+              <span className="font-mono text-slate-700">{formatDateTime(timestamp)}</span>
+            </span>
+            <span className="text-slate-300 hidden sm:inline">•</span>
+          </>
+        )}
+        <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">{title}</h2>
+      </div>
+      {txHash && (
+        <a
+          href={`${explorerUrl}/tx/${txHash}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-[11px] font-mono text-emerald-700 hover:underline flex items-center gap-1 shrink-0"
+        >
+          <ExternalLink className="w-3 h-3" /> Giao dịch Blockchain
+        </a>
+      )}
+    </div>
+  );
+}
+
 export default function TraceDetailPage() {
   const params = useParams();
   const batchId = params?.batchId as string;
 
   const [batch, setBatch] = useState<any>(null);
+  const [onChainTimes, setOnChainTimes] = useState<{
+    production?: number | null;
+    inspection?: number | null;
+    logistics?: number | null;
+    distribution?: number | null;
+  }>({});
   const [loading, setLoading] = useState(true);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [explorerUrl, setExplorerUrl] = useState<string>('https://amoy.polygonscan.com');
@@ -96,13 +141,37 @@ export default function TraceDetailPage() {
         const data = await res.json();
         setBatch(data);
 
-        // Sinh mã QR
+        // Sinh mã QR và đọc thời gian ghi nhận thực tế trên Smart Contract song song
         const currentUrl =
           typeof window !== 'undefined' && window.location.href
             ? window.location.href
             : `/trace/${batchId}`;
-        const qrUrl = await QRCode.toDataURL(currentUrl, { width: 200, margin: 1 });
-        setQrDataUrl(qrUrl);
+        const qrPromise = QRCode.toDataURL(currentUrl, { width: 200, margin: 1 })
+          .then((qrUrl) => setQrDataUrl(qrUrl))
+          .catch(() => {});
+
+        const toMs = (ts: any): number | null => {
+          const n = Number(ts || 0);
+          return n > 0 ? n * 1000 : null;
+        };
+
+        const proofPromise = (async () => {
+          try {
+            const contract = await getContract(false);
+            const proof: any = await Promise.race([
+              contract.getBatchProof(batchId),
+              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
+            ]);
+            setOnChainTimes({
+              production: toMs(proof?.production?.timestamp),
+              inspection: toMs(proof?.inspection?.timestamp),
+              logistics: toMs(proof?.logistics?.timestamp),
+              distribution: toMs(proof?.distribution?.timestamp),
+            });
+          } catch (_) {}
+        })();
+
+        await Promise.all([qrPromise, proofPromise]);
       } catch (err) {
       } finally {
         setLoading(false);
@@ -172,32 +241,12 @@ export default function TraceDetailPage() {
       <div className="space-y-5">
         {/* BẢNG 1: THÔNG TIN SẢN XUẤT */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {batch.createdAt && (
-                <>
-                  <span className="text-[11px] text-slate-500 font-normal flex items-center gap-1" title="Thời gian thực hiện">
-                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="font-mono text-slate-700">{formatDateTime(batch.createdAt)}</span>
-                  </span>
-                  <span className="text-slate-300 hidden sm:inline">•</span>
-                </>
-              )}
-              <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Thông tin cung cấp bởi Đơn vị Sản xuất
-              </h2>
-            </div>
-            {batch.producerTxHash && (
-              <a
-                href={`${explorerUrl}/tx/${batch.producerTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-mono text-emerald-700 hover:underline flex items-center gap-1 shrink-0"
-              >
-                <ExternalLink className="w-3 h-3" /> Giao dịch Blockchain
-              </a>
-            )}
-          </div>
+          <StageCardHeader
+            title="Thông tin cung cấp bởi Đơn vị Sản xuất"
+            timestamp={onChainTimes.production || batch.createdAt}
+            txHash={batch.producerTxHash}
+            explorerUrl={explorerUrl}
+          />
           <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
             <p><span className="text-slate-400 font-medium">Mã lô hàng:</span> <strong className="font-mono">{batch.batchId}</strong></p>
             <p><span className="text-slate-400 font-medium">Tên sản phẩm:</span> {batch.productName}</p>
@@ -247,34 +296,12 @@ export default function TraceDetailPage() {
 
         {/* BẢNG 2: THÔNG TIN KIỂM ĐỊNH */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {batch.inspectionResult && (
-                <>
-                  <span className="text-[11px] text-slate-500 font-normal flex items-center gap-1" title="Thời gian thực hiện">
-                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="font-mono text-slate-700">
-                      {formatDateTime(batch.issuedDate || batch.updatedAt)}
-                    </span>
-                  </span>
-                  <span className="text-slate-300 hidden sm:inline">•</span>
-                </>
-              )}
-              <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Thông tin cung cấp bởi Đơn vị Kiểm định
-              </h2>
-            </div>
-            {batch.inspectorTxHash && (
-              <a
-                href={`${explorerUrl}/tx/${batch.inspectorTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-mono text-emerald-700 hover:underline flex items-center gap-1 shrink-0"
-              >
-                <ExternalLink className="w-3 h-3" /> Giao dịch Blockchain
-              </a>
-            )}
-          </div>
+          <StageCardHeader
+            title="Thông tin cung cấp bởi Đơn vị Kiểm định"
+            timestamp={batch.inspectionResult ? (onChainTimes.inspection || batch.updatedAt) : null}
+            txHash={batch.inspectorTxHash}
+            explorerUrl={explorerUrl}
+          />
           {batch.inspectionResult ? (
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
               <p><span className="text-slate-400 font-medium">Kết quả kiểm định:</span> {batch.inspectionResult}</p>
@@ -323,34 +350,12 @@ export default function TraceDetailPage() {
 
         {/* BẢNG 3: THÔNG TIN VẬN CHUYỂN */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {batch.transporterName && (
-                <>
-                  <span className="text-[11px] text-slate-500 font-normal flex items-center gap-1" title="Thời gian thực hiện">
-                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="font-mono text-slate-700">
-                      {formatDateTime(batch.completionTime || batch.departureTime)}
-                    </span>
-                  </span>
-                  <span className="text-slate-300 hidden sm:inline">•</span>
-                </>
-              )}
-              <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Thông tin cung cấp bởi Đơn vị Vận chuyển
-              </h2>
-            </div>
-            {batch.logisticsTxHash && (
-              <a
-                href={`${explorerUrl}/tx/${batch.logisticsTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-mono text-emerald-700 hover:underline flex items-center gap-1 shrink-0"
-              >
-                <ExternalLink className="w-3 h-3" /> Giao dịch Blockchain
-              </a>
-            )}
-          </div>
+          <StageCardHeader
+            title="Thông tin cung cấp bởi Đơn vị Vận chuyển"
+            timestamp={batch.transporterName ? (onChainTimes.logistics || batch.completionTime || batch.departureTime) : null}
+            txHash={batch.logisticsTxHash}
+            explorerUrl={explorerUrl}
+          />
           {batch.transporterName ? (
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
               <p><span className="text-slate-400 font-medium">Tên đơn vị vận chuyển:</span> {batch.transporterName}</p>
@@ -377,34 +382,12 @@ export default function TraceDetailPage() {
 
         {/* BẢNG 4: THÔNG TIN PHÂN PHỐI */}
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
-          <div className="bg-slate-50 px-4 py-2.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {batch.distributorName && (
-                <>
-                  <span className="text-[11px] text-slate-500 font-normal flex items-center gap-1" title="Thời gian thực hiện">
-                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                    <span className="font-mono text-slate-700">
-                      {formatDateTime(batch.receivedTime)}
-                    </span>
-                  </span>
-                  <span className="text-slate-300 hidden sm:inline">•</span>
-                </>
-              )}
-              <h2 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
-                Thông tin cung cấp bởi Đơn vị Phân phối
-              </h2>
-            </div>
-            {batch.distributorTxHash && (
-              <a
-                href={`${explorerUrl}/tx/${batch.distributorTxHash}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] font-mono text-emerald-700 hover:underline flex items-center gap-1 shrink-0"
-              >
-                <ExternalLink className="w-3 h-3" /> Giao dịch Blockchain
-              </a>
-            )}
-          </div>
+          <StageCardHeader
+            title="Thông tin cung cấp bởi Đơn vị Phân phối"
+            timestamp={batch.distributorName ? (onChainTimes.distribution || batch.receivedTime) : null}
+            txHash={batch.distributorTxHash}
+            explorerUrl={explorerUrl}
+          />
           {batch.distributorName ? (
             <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-700">
               <p><span className="text-slate-400 font-medium">Tên đơn vị phân phối:</span> {batch.distributorName}</p>
