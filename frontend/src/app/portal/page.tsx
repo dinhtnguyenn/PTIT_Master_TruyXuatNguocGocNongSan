@@ -39,7 +39,6 @@ import {
   isHardcodedAdmin,
   CONTRACT_ABI,
   getDynamicContractAddress,
-  getDynamicExplorerUrl,
 } from '../../lib/constants';
 import { useToast } from '../../components/ToastProvider';
 import { ethers } from 'ethers';
@@ -95,14 +94,6 @@ export default function SupplyChainPortalPage() {
     qrDataUrl: string;
     txHash: string;
   } | null>(null);
-
-  const [explorerUrl, setExplorerUrl] = useState<string>('https://amoy.polygonscan.com');
-
-  useEffect(() => {
-    getDynamicExplorerUrl().then((url) => {
-      if (url) setExplorerUrl(url.replace(/\/+$/, ''));
-    });
-  }, []);
 
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
@@ -1143,8 +1134,8 @@ export default function SupplyChainPortalPage() {
                     <span className="text-slate-500 font-medium">Mã giao dịch Blockchain:</span>{' '}
                     <span className="font-mono">{statusAlert.txHash}</span>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                    {statusAlert.batchId && (
+                  {statusAlert.batchId && (
+                    <div className="flex items-center gap-2 shrink-0 flex-wrap">
                       <Link
                         href={`/trace/${statusAlert.batchId}`}
                         target="_blank"
@@ -1153,17 +1144,8 @@ export default function SupplyChainPortalPage() {
                         <ExternalLink className="w-3.5 h-3.5" />
                         Xem chi tiết sản phẩm
                       </Link>
-                    )}
-                    <a
-                      href={`${explorerUrl}/tx/${statusAlert.txHash}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold shadow-xs transition shrink-0"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      Xem giao dịch Blockchain
-                    </a>
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
