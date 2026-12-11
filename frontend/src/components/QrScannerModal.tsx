@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Camera, Upload, X, AlertCircle, Loader2 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useToast } from './ToastProvider';
-import { verifyBatchOnBackend } from '../lib/constants';
+import { openVerifiedBatch } from '../lib/constants';
 
 interface QrScannerModalProps {
   isOpen: boolean;
@@ -45,22 +45,7 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess, title }
     if (onScanSuccess) {
       onScanSuccess(batchId);
     } else {
-      try {
-        const data = await verifyBatchOnBackend(batchId);
-        if (data.verified) {
-          router.push(`/trace/${encodeURIComponent(batchId)}`);
-        } else {
-          toast.error(
-            data.error || `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`,
-            'Xác thực mã QR thất bại'
-          );
-        }
-      } catch {
-        toast.error(
-          'Không thể kết nối máy chủ để xác thực mã QR. Vui lòng thử lại sau.',
-          'Lỗi xác thực mã QR'
-        );
-      }
+      await openVerifiedBatch(batchId, router, toast);
     }
   }
 

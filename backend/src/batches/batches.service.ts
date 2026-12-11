@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { ethers } from 'ethers';
 import { PrismaService } from '../prisma.service';
 import { ConfigService } from '../config/config.service';
@@ -87,24 +87,12 @@ const STAGE_NAMES = [
 ];
 
 @Injectable()
-export class BatchesService implements OnModuleInit {
+export class BatchesService {
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
     private uploadService: UploadService,
   ) {}
-
-  async onModuleInit() {
-    // Dọn dẹp các lô hàng TEST bị lưu dở trước đó khi giao dịch Blockchain thất bại (producerTxHash = null)
-    try {
-      await this.prisma.batch.deleteMany({
-        where: {
-          batchId: { in: ['BATCH-2026-4503', 'BATCH-2026-7103', 'BATCH-2026-5366'] },
-          producerTxHash: null,
-        },
-      });
-    } catch (e) {}
-  }
 
   private checkPermission(user: any, requiredRole: string): boolean {
     if (!user || user.status !== 'APPROVED') return false;
@@ -134,7 +122,7 @@ export class BatchesService implements OnModuleInit {
 
     let finalProductCid = dto.productImageCid?.trim() || '';
     if (!finalProductCid && dto.productImageUrl?.trim()) {
-      const cidRes = await this.fetchImageCidViaApi(dto.productImageUrl);
+      const cidRes = await this.uploadService.getCidFromImageUrl(dto.productImageUrl);
       finalProductCid = cidRes.cid || extractCidFromUrl(dto.productImageUrl) || '';
     }
 
@@ -211,7 +199,7 @@ export class BatchesService implements OnModuleInit {
 
     let finalCertCid = dto.certImageCid?.trim() || '';
     if (!finalCertCid && dto.certImageUrl?.trim()) {
-      const cidRes = await this.fetchImageCidViaApi(dto.certImageUrl);
+      const cidRes = await this.uploadService.getCidFromImageUrl(dto.certImageUrl);
       finalCertCid = cidRes.cid || extractCidFromUrl(dto.certImageUrl) || '';
     }
 
@@ -401,20 +389,6 @@ export class BatchesService implements OnModuleInit {
     };
   }
 
-  // Cập nhật txHash sau khi người dùng ký giao dịch trên MetaMask
-  async updateTxHash(batchId: string, stage: string, txHash: string) {
-    const data: any = {};
-    if (stage === 'CREATED') data.producerTxHash = txHash;
-    if (stage === 'INSPECTED') data.inspectorTxHash = txHash;
-    if (stage === 'IN_TRANSIT') data.logisticsTxHash = txHash;
-    if (stage === 'DELIVERED') data.distributorTxHash = txHash;
-
-    return this.prisma.batch.update({
-      where: { batchId },
-      data,
-    });
-  }
-
   async findAll(stage?: string) {
     const where: any = {};
     if (stage) where.stage = stage;
@@ -423,17 +397,6 @@ export class BatchesService implements OnModuleInit {
       orderBy: { createdAt: 'desc' },
       include: { creator: true },
     });
-  }
-
-  async findByBatchId(batchId: string) {
-    const batch = await this.prisma.batch.findUnique({
-      where: { batchId },
-      include: { creator: true },
-    });
-    if (!batch) {
-      throw new NotFoundException(`Không tìm thấy mã lô hàng '${batchId}'!`);
-    }
-    return batch;
   }
 
   private cleanScannedBatchId(rawBatchId: string): string {
@@ -469,31 +432,6 @@ export class BatchesService implements OnModuleInit {
     const utcYmdHm = d.toISOString().slice(0, 16);
     const vnYmdHm = new Date(d.getTime() + 7 * 3600 * 1000).toISOString().slice(0, 16);
     return Array.from(new Set([localYmdHm, utcYmdHm, vnYmdHm, d.toISOString()]));
-  }
-
-  private async fetchImageCidViaApi(imageUrl?: string | null): Promise<{
-    cid: string | null;
-    error?: string;
-  }> {
-    const trimmed = (imageUrl || '').trim();
-    if (!trimmed) {
-      return { cid: '' };
-    }
-
-    const port = process.env.PORT || 4000;
-    try {
-      const res = await fetch(
-        `http://127.0.0.1:${port}/api/upload/cid?url=${encodeURIComponent(trimmed)}`,
-      );
-      if (res.ok) {
-        const data: any = await res.json();
-        return { cid: data?.cid ?? null, error: data?.error };
-      }
-    } catch {
-      // Fallback sang UploadService trực tiếp nếu HTTP server chưa bind cổng
-    }
-
-    return this.uploadService.getCidFromImageUrl(trimmed);
   }
 
   private matchesAnyPayloadHash(expectedHash: string, payloads: Record<string, any>[]): boolean {
@@ -560,30 +498,24 @@ export class BatchesService implements OnModuleInit {
     };
   }
 
-  private verifyStageIntegrity(
-    batchId: string,
+  private isStageIntegrityValid(
     stepProof: any,
     dbHash: string | null | undefined,
     dbWallet: string | null | undefined,
     candidatePayloads: Record<string, any>[],
-  ): string | null {
+  ): boolean {
     const onChainHash = String(stepProof?.dataHash || '');
     const onChainSigner = String(stepProof?.signer || '');
-    const failedMsg = `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`;
 
-    if (!onChainHash || onChainHash.toLowerCase() === ethers.ZeroHash.toLowerCase()) {
-      return failedMsg;
-    }
-    if (!dbHash || dbHash.toLowerCase() !== onChainHash.toLowerCase()) {
-      return failedMsg;
-    }
-    if (!dbWallet || dbWallet.toLowerCase() !== onChainSigner.toLowerCase()) {
-      return failedMsg;
-    }
-    if (!this.matchesAnyPayloadHash(onChainHash, candidatePayloads)) {
-      return failedMsg;
-    }
-    return null;
+    return (
+      Boolean(onChainHash) &&
+      onChainHash.toLowerCase() !== ethers.ZeroHash.toLowerCase() &&
+      Boolean(dbHash) &&
+      dbHash!.toLowerCase() === onChainHash.toLowerCase() &&
+      Boolean(dbWallet) &&
+      dbWallet!.toLowerCase() === onChainSigner.toLowerCase() &&
+      this.matchesAnyPayloadHash(onChainHash, candidatePayloads)
+    );
   }
 
   async verifyBatch(rawBatchId: string, targetRole?: string) {
@@ -605,25 +537,8 @@ export class BatchesService implements OnModuleInit {
       this.readOnChainBatchProof(cleanId),
     ]);
 
-    if (!chainRes.rpcReachable) {
-      return {
-        verified: false,
-        error: integrityFailedMsg,
-      };
-    }
-
-    if (!chainRes.existsOnChain || !chainRes.onChainProof) {
-      return {
-        verified: false,
-        error: integrityFailedMsg,
-      };
-    }
-
-    if (!dbBatch) {
-      return {
-        verified: false,
-        error: integrityFailedMsg,
-      };
+    if (!chainRes.rpcReachable || !chainRes.existsOnChain || !chainRes.onChainProof || !dbBatch) {
+      return { verified: false, error: integrityFailedMsg };
     }
 
     const proof = chainRes.onChainProof;
@@ -631,30 +546,14 @@ export class BatchesService implements OnModuleInit {
     const expectedDbStage = STAGE_ENUM_TO_DB[stageNum];
     const stageText = STAGE_NAMES[stageNum] || 'Chưa xác định';
 
-    if (!expectedDbStage || dbBatch.stage !== expectedDbStage) {
-      return {
-        verified: false,
-        currentStage: stageNum,
-        error: integrityFailedMsg,
-      };
+    if (!expectedDbStage || dbBatch.stage !== expectedDbStage || dbBatch.productName !== proof.productName) {
+      return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
     }
 
-    if (dbBatch.productName !== proof.productName) {
-      return {
-        verified: false,
-        currentStage: stageNum,
-        error: integrityFailedMsg,
-      };
-    }
-
-    // 1. Đối soát dataHash giai đoạn Sản xuất (Producer) - lấy CID ảnh qua API từ file ảnh thực tế
-    const productCidRes = await this.fetchImageCidViaApi(dbBatch.productImageUrl);
+    // 1. Đối soát dataHash giai đoạn Sản xuất (Producer) - lấy CID từ file ảnh thực tế
+    const productCidRes = await this.uploadService.getCidFromImageUrl(dbBatch.productImageUrl);
     if (productCidRes.cid === null) {
-      return {
-        verified: false,
-        currentStage: stageNum,
-        error: integrityFailedMsg,
-      };
+      return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
     }
     const finalProductCid = productCidRes.cid;
 
@@ -678,27 +577,23 @@ export class BatchesService implements OnModuleInit {
         });
       }
     }
-    const producerErr = this.verifyStageIntegrity(
-      cleanId,
-      proof.production,
-      dbBatch.producerDataHash,
-      dbBatch.producerWallet,
-      producerPayloads,
-    );
-    if (producerErr) {
-      return { verified: false, currentStage: stageNum, error: producerErr };
+    if (
+      !this.isStageIntegrityValid(
+        proof.production,
+        dbBatch.producerDataHash,
+        dbBatch.producerWallet,
+        producerPayloads,
+      )
+    ) {
+      return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
     }
 
-    // 2. Đối soát dataHash giai đoạn Kiểm định (Inspector) - lấy CID ảnh chứng nhận qua API
+    // 2. Đối soát dataHash giai đoạn Kiểm định (Inspector) - lấy CID từ ảnh chứng nhận thực tế
     let finalCertCid = '';
     if (stageNum >= 1) {
-      const certCidRes = await this.fetchImageCidViaApi(dbBatch.certImageUrl);
+      const certCidRes = await this.uploadService.getCidFromImageUrl(dbBatch.certImageUrl);
       if (certCidRes.cid === null) {
-        return {
-          verified: false,
-          currentStage: stageNum,
-          error: integrityFailedMsg,
-        };
+        return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
       }
       finalCertCid = certCidRes.cid;
 
@@ -720,15 +615,15 @@ export class BatchesService implements OnModuleInit {
           });
         }
       }
-      const inspectorErr = this.verifyStageIntegrity(
-        cleanId,
-        proof.inspection,
-        dbBatch.inspectorDataHash,
-        dbBatch.inspectorWallet,
-        inspectorPayloads,
-      );
-      if (inspectorErr) {
-        return { verified: false, currentStage: stageNum, error: inspectorErr };
+      if (
+        !this.isStageIntegrityValid(
+          proof.inspection,
+          dbBatch.inspectorDataHash,
+          dbBatch.inspectorWallet,
+          inspectorPayloads,
+        )
+      ) {
+        return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
       }
     }
 
@@ -755,15 +650,15 @@ export class BatchesService implements OnModuleInit {
           });
         }
       }
-      const logisticsErr = this.verifyStageIntegrity(
-        cleanId,
-        proof.logistics,
-        dbBatch.logisticsDataHash,
-        dbBatch.logisticsWallet,
-        logisticsPayloads,
-      );
-      if (logisticsErr) {
-        return { verified: false, currentStage: stageNum, error: logisticsErr };
+      if (
+        !this.isStageIntegrityValid(
+          proof.logistics,
+          dbBatch.logisticsDataHash,
+          dbBatch.logisticsWallet,
+          logisticsPayloads,
+        )
+      ) {
+        return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
       }
     }
 
@@ -783,15 +678,15 @@ export class BatchesService implements OnModuleInit {
           distributorWallet: (dbBatch.distributorWallet || '').toLowerCase(),
         });
       }
-      const distributorErr = this.verifyStageIntegrity(
-        cleanId,
-        proof.distribution,
-        dbBatch.distributorDataHash,
-        dbBatch.distributorWallet,
-        distributorPayloads,
-      );
-      if (distributorErr) {
-        return { verified: false, currentStage: stageNum, error: distributorErr };
+      if (
+        !this.isStageIntegrityValid(
+          proof.distribution,
+          dbBatch.distributorDataHash,
+          dbBatch.distributorWallet,
+          distributorPayloads,
+        )
+      ) {
+        return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
       }
     }
 

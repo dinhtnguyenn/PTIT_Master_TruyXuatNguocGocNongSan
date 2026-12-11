@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, QrCode, ArrowRight } from 'lucide-react';
-import { API_BASE_URL, STAGE_LABELS, formatDateTime, verifyBatchOnBackend } from '../lib/constants';
+import { API_BASE_URL, STAGE_LABELS, formatDateTime, openVerifiedBatch } from '../lib/constants';
 import QrScannerModal from '../components/QrScannerModal';
 import { useToast } from '../components/ToastProvider';
 
@@ -21,20 +21,7 @@ export default function HomePage() {
     if (verifyingRef.current) return;
     verifyingRef.current = true;
     try {
-      const data = await verifyBatchOnBackend(batchId);
-      if (data.verified) {
-        router.push(`/trace/${encodeURIComponent(batchId)}`);
-      } else {
-        toast.error(
-          data.error || `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`,
-          'Xác thực lô hàng thất bại'
-        );
-      }
-    } catch {
-      toast.error(
-        'Không thể kết nối máy chủ để xác thực lô hàng. Vui lòng thử lại sau.',
-        'Lỗi xác thực lô hàng'
-      );
+      await openVerifiedBatch(batchId, router, toast);
     } finally {
       verifyingRef.current = false;
     }

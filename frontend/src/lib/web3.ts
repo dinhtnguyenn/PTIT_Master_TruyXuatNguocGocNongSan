@@ -12,25 +12,6 @@ declare global {
   }
 }
 
-export function canonicalizeJson(obj: any): string {
-  if (obj === null || typeof obj !== 'object') {
-    return JSON.stringify(obj);
-  }
-  if (Array.isArray(obj)) {
-    return '[' + obj.map(canonicalizeJson).join(',') + ']';
-  }
-  const sortedKeys = Object.keys(obj).sort();
-  const pairs = sortedKeys.map((key) => {
-    return JSON.stringify(key) + ':' + canonicalizeJson(obj[key]);
-  });
-  return '{' + pairs.join(',') + '}';
-}
-
-export function computeSha256(data: any): string {
-  const canonicalString = canonicalizeJson(data);
-  return ethers.sha256(ethers.toUtf8Bytes(canonicalString));
-}
-
 export async function getProvider() {
   const rpcUrl = await getDynamicRpcUrl();
   return new ethers.JsonRpcProvider(rpcUrl);

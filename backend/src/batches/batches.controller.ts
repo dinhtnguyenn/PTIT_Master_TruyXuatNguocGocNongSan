@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, Param, Query } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query } from '@nestjs/common';
 import { BatchesService } from './batches.service';
 import { CreateProducerBatchDto } from './dto/create-producer-batch.dto';
 import { InspectBatchDto } from './dto/inspect-batch.dto';
@@ -49,14 +49,6 @@ export class BatchesController {
     return this.batchesService.recordDistributor(dto);
   }
 
-  @Patch(':batchId/tx')
-  updateTx(
-    @Param('batchId') batchId: string,
-    @Body() body: { stage: string; txHash: string },
-  ) {
-    return this.batchesService.updateTxHash(batchId, body.stage, body.txHash);
-  }
-
   @Get('stats')
   getStats() {
     return this.batchesService.getStats();
@@ -73,10 +65,5 @@ export class BatchesController {
     @Query('targetRole') targetRole?: string,
   ) {
     return this.batchesService.verifyBatch(batchId, targetRole);
-  }
-
-  @Get(':batchId')
-  findByBatchId(@Param('batchId') batchId: string) {
-    return this.batchesService.findByBatchId(batchId);
   }
 }

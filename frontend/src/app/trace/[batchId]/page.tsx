@@ -22,6 +22,7 @@ import {
   formatDate,
   formatDateTime,
   verifyBatchOnBackend,
+  consumeVerifiedBatchHandoff,
 } from '../../../lib/constants';
 import CopyableAddress from '../../../components/CopyableAddress';
 import { useToast } from '../../../components/ToastProvider';
@@ -139,7 +140,8 @@ export default function TraceDetailPage() {
       setLoading(true);
       setVerifyError(null);
       try {
-        const data = await verifyBatchOnBackend(batchId);
+        const handoff = consumeVerifiedBatchHandoff(batchId);
+        const data = handoff || (await verifyBatchOnBackend(batchId));
         if (!data.verified || !data.batch) {
           const errMsg =
             data.error ||

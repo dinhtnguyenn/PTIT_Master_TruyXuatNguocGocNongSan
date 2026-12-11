@@ -93,6 +93,55 @@ export async function verifyBatchOnBackend(
   return data;
 }
 
+const VERIFY_HANDOFF_PREFIX = 'agritrace_verified_batch:';
+
+export function consumeVerifiedBatchHandoff(batchId: string): any | null {
+  if (typeof window === 'undefined') return null;
+  const key = `${VERIFY_HANDOFF_PREFIX}${batchId}`;
+  try {
+    const raw = sessionStorage.getItem(key);
+    sessionStorage.removeItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.ts === 'number' && Date.now() - parsed.ts < 15000 && parsed.data?.verified) {
+      return parsed.data;
+    }
+  } catch {}
+  return null;
+}
+
+export async function openVerifiedBatch(
+  batchId: string,
+  router: { push: (href: string) => void },
+  toast: { error: (message: string, title?: string) => void },
+): Promise<void> {
+  try {
+    const data = await verifyBatchOnBackend(batchId);
+    if (data.verified && data.batch) {
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem(
+            `${VERIFY_HANDOFF_PREFIX}${data.batch.batchId || batchId}`,
+            JSON.stringify({ ts: Date.now(), data }),
+          );
+        } catch {}
+      }
+      router.push(`/trace/${encodeURIComponent(batchId)}`);
+    } else {
+      toast.error(
+        data.error ||
+          `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`,
+        'Xác thực lô hàng thất bại',
+      );
+    }
+  } catch {
+    toast.error(
+      'Không thể kết nối máy chủ để xác thực lô hàng. Vui lòng thử lại sau.',
+      'Lỗi xác thực lô hàng',
+    );
+  }
+}
+
 export const ROLE_HASHES = {
   ADMIN: ethers.ZeroHash,
   PRODUCER: ethers.keccak256(ethers.toUtf8Bytes("PRODUCER_ROLE")),
@@ -138,55 +187,10 @@ export function formatDate(dateInput: any): string {
   return `${padZero(d.getDate())}/${padZero(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
-/**
- * Format thời gian theo định dạng chuẩn: hh:mm:ss
- */
-export function formatTime(dateInput: any): string {
-  if (!dateInput) return 'Chưa cập nhật';
-  const d = new Date(dateInput);
-  if (isNaN(d.getTime())) return 'Chưa cập nhật';
-  return `${padZero(d.getHours())}:${padZero(d.getMinutes())}:${padZero(d.getSeconds())}`;
-}
-
-/**
- * Format ngày và giờ theo định dạng chuẩn: hh:mm:ss dd/mm/yyyy
- */
 export function formatDateTime(dateInput: any): string {
   if (!dateInput) return 'Chưa cập nhật';
   const d = new Date(dateInput);
   if (isNaN(d.getTime())) return 'Chưa cập nhật';
   return `${padZero(d.getHours())}:${padZero(d.getMinutes())}:${padZero(d.getSeconds())} ${padZero(d.getDate())}/${padZero(d.getMonth() + 1)}/${d.getFullYear()}`;
-}
-
-export function formatRelativeTime(dateInput: string | number | Date | undefined | null): string {
-  if (!dateInput) return 'Chưa cập nhật';
-  const date = typeof dateInput === 'number'
-    ? new Date(dateInput * (dateInput < 10000000000 ? 1000 : 1))
-    : new Date(dateInput);
-  if (isNaN(date.getTime())) return 'Chưa cập nhật';
-
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  if (diffMs < 0) return 'Vừa xong';
-
-  const diffSec = Math.floor(diffMs / 1000);
-  if (diffSec < 60) return 'Vừa xong';
-
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} phút trước`;
-
-  const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour} giờ trước`;
-
-  const diffDay = Math.floor(diffHour / 24);
-  if (diffDay <= 30) return `${diffDay} ngày trước`;
-
-  const hours = padZero(date.getHours());
-  const minutes = padZero(date.getMinutes());
-  const seconds = padZero(date.getSeconds());
-  const day = padZero(date.getDate());
-  const month = padZero(date.getMonth() + 1);
-  const year = date.getFullYear();
-  return `${hours}:${minutes}:${seconds} ${day}/${month}/${year}`;
 }
 
