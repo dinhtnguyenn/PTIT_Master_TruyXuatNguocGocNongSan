@@ -51,7 +51,7 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess, title }
           router.push(`/trace/${encodeURIComponent(batchId)}`);
         } else {
           toast.error(
-            data.error || `Lô hàng '${batchId}' xác thực thất bại. Không thể truy cập lô hàng này.`,
+            data.error || `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`,
             'Xác thực mã QR thất bại'
           );
         }

@@ -83,7 +83,10 @@ export async function verifyBatchOnBackend(
   if (!res.ok || !data?.verified || !data?.batch) {
     return {
       verified: false,
-      error: data?.error || data?.message || `Xác thực lô hàng '${batchId}' thất bại.`,
+      error:
+        data?.error ||
+        data?.message ||
+        `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`,
       currentStage: data?.currentStage,
     };
   }

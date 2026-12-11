@@ -381,7 +381,7 @@ export default function SupplyChainPortalPage() {
       if (!data.verified || !data.batch) {
         const errorMsg =
           data.error ||
-          `Xác thực lô hàng '${cleanId}' thất bại. Không thể tiếp nhận lô hàng này.`;
+          `Xác thực lô hàng ${cleanId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`;
         setBatchVerifications((prev) => ({
           ...prev,
           [targetRole]: {

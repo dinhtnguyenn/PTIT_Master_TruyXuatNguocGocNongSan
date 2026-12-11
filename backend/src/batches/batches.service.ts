@@ -561,7 +561,7 @@ export class BatchesService implements OnModuleInit {
   }
 
   private verifyStageIntegrity(
-    stageLabel: string,
+    batchId: string,
     stepProof: any,
     dbHash: string | null | undefined,
     dbWallet: string | null | undefined,
@@ -569,18 +569,19 @@ export class BatchesService implements OnModuleInit {
   ): string | null {
     const onChainHash = String(stepProof?.dataHash || '');
     const onChainSigner = String(stepProof?.signer || '');
+    const failedMsg = `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`;
 
     if (!onChainHash || onChainHash.toLowerCase() === ethers.ZeroHash.toLowerCase()) {
-      return `Thiếu mã băm (dataHash) hợp lệ trên Blockchain tại giai đoạn ${stageLabel}.`;
+      return failedMsg;
     }
     if (!dbHash || dbHash.toLowerCase() !== onChainHash.toLowerCase()) {
-      return `Mã băm dữ liệu (dataHash) trong Cơ sở dữ liệu không khớp với Blockchain tại giai đoạn ${stageLabel}.`;
+      return failedMsg;
     }
     if (!dbWallet || dbWallet.toLowerCase() !== onChainSigner.toLowerCase()) {
-      return `Địa chỉ ví thực hiện không khớp với chữ ký trên Blockchain tại giai đoạn ${stageLabel}.`;
+      return failedMsg;
     }
     if (!this.matchesAnyPayloadHash(onChainHash, candidatePayloads)) {
-      return `Dữ liệu chi tiết tại giai đoạn ${stageLabel} đã bị thay đổi hoặc không khớp với mã băm (dataHash) trên Blockchain.`;
+      return failedMsg;
     }
     return null;
   }
@@ -594,6 +595,8 @@ export class BatchesService implements OnModuleInit {
       };
     }
 
+    const integrityFailedMsg = `Xác thực lô hàng ${cleanId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`;
+
     const [dbBatch, chainRes] = await Promise.all([
       this.prisma.batch.findUnique({
         where: { batchId: cleanId },
@@ -605,21 +608,21 @@ export class BatchesService implements OnModuleInit {
     if (!chainRes.rpcReachable) {
       return {
         verified: false,
-        error: 'Không thể kết nối mạng Blockchain để xác thực tính toàn vẹn của lô hàng. Vui lòng thử lại sau.',
+        error: integrityFailedMsg,
       };
     }
 
     if (!chainRes.existsOnChain || !chainRes.onChainProof) {
       return {
         verified: false,
-        error: `Lô hàng '${cleanId}' chưa được lưu trên Blockchain. Vui lòng kiểm tra lại mã QR hoặc yêu cầu Nhà sản xuất hoàn tất việc ký và ghi nhận lô hàng.`,
+        error: integrityFailedMsg,
       };
     }
 
     if (!dbBatch) {
       return {
         verified: false,
-        error: `Không tìm thấy dữ liệu lô hàng '${cleanId}' trong Cơ sở dữ liệu hệ thống.`,
+        error: integrityFailedMsg,
       };
     }
 
@@ -632,7 +635,7 @@ export class BatchesService implements OnModuleInit {
       return {
         verified: false,
         currentStage: stageNum,
-        error: `Trạng thái giai đoạn của lô hàng '${cleanId}' không khớp giữa Cơ sở dữ liệu (${dbBatch.stage}) và Blockchain (${expectedDbStage || stageNum}).`,
+        error: integrityFailedMsg,
       };
     }
 
@@ -640,7 +643,7 @@ export class BatchesService implements OnModuleInit {
       return {
         verified: false,
         currentStage: stageNum,
-        error: `Tên sản phẩm của lô hàng '${cleanId}' trong Cơ sở dữ liệu không khớp với dữ liệu trên Blockchain.`,
+        error: integrityFailedMsg,
       };
     }
 
@@ -650,7 +653,7 @@ export class BatchesService implements OnModuleInit {
       return {
         verified: false,
         currentStage: stageNum,
-        error: productCidRes.error || 'Không thể lấy mã CID từ ảnh nông sản để xác thực toàn vẹn dữ liệu.',
+        error: integrityFailedMsg,
       };
     }
     const finalProductCid = productCidRes.cid;
@@ -676,7 +679,7 @@ export class BatchesService implements OnModuleInit {
       }
     }
     const producerErr = this.verifyStageIntegrity(
-      '1. Sản xuất',
+      cleanId,
       proof.production,
       dbBatch.producerDataHash,
       dbBatch.producerWallet,
@@ -694,7 +697,7 @@ export class BatchesService implements OnModuleInit {
         return {
           verified: false,
           currentStage: stageNum,
-          error: certCidRes.error || 'Không thể lấy mã CID từ ảnh chứng nhận kiểm định để xác thực toàn vẹn dữ liệu.',
+          error: integrityFailedMsg,
         };
       }
       finalCertCid = certCidRes.cid;
@@ -718,7 +721,7 @@ export class BatchesService implements OnModuleInit {
         }
       }
       const inspectorErr = this.verifyStageIntegrity(
-        '2. Kiểm định',
+        cleanId,
         proof.inspection,
         dbBatch.inspectorDataHash,
         dbBatch.inspectorWallet,
@@ -753,7 +756,7 @@ export class BatchesService implements OnModuleInit {
         }
       }
       const logisticsErr = this.verifyStageIntegrity(
-        '3. Vận chuyển',
+        cleanId,
         proof.logistics,
         dbBatch.logisticsDataHash,
         dbBatch.logisticsWallet,
@@ -781,7 +784,7 @@ export class BatchesService implements OnModuleInit {
         });
       }
       const distributorErr = this.verifyStageIntegrity(
-        '4. Phân phối',
+        cleanId,
         proof.distribution,
         dbBatch.distributorDataHash,
         dbBatch.distributorWallet,

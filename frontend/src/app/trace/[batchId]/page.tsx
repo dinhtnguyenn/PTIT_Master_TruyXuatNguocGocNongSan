@@ -143,7 +143,7 @@ export default function TraceDetailPage() {
         if (!data.verified || !data.batch) {
           const errMsg =
             data.error ||
-            `Xác thực lô hàng '${batchId}' thất bại. Không thể truy cập thông tin lô hàng này.`;
+            `Xác thực lô hàng ${batchId} thất bại! Phát hiện sai lệch giữa thông tin hiển thị và bằng chứng xác thực trên Blockchain. Lô hàng này có thể đã bị thay đổi dữ liệu.`;
           setBatch(null);
           setVerifyError(errMsg);
           toast.error(errMsg, 'Xác thực lô hàng thất bại');
