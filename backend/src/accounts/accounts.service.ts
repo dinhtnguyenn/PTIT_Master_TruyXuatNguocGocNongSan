@@ -33,7 +33,7 @@ export class AccountsService implements OnModuleInit {
         },
       });
 
-      // Tự động đảm bảo 2 ví Admin gán cứng luôn tồn tại với status: APPROVED và không lưu SĐT, Email
+      // Tự động đảm bảo ví Admin gán cứng luôn tồn tại với status: APPROVED và không lưu SĐT, Email
       await this.ensureHardcodedAdmins();
 
       // Tự động phân tách SĐT, Email, Địa chỉ từ contactInfo cho các tài khoản cũ

@@ -164,12 +164,11 @@ Toàn bộ luồng xác thực được thực hiện tập trung tại endpoint
 
 Files: [accounts.service.ts](backend/src/accounts/accounts.service.ts), [admin.constants.ts](backend/src/admin.constants.ts), [superadmin.service.ts](backend/src/superadmin/superadmin.service.ts)
 
-- **Hai ví Admin gán cứng:**
+- **Ví Admin gán cứng:**
   - `0xd308d759F0986aADe715d8B2bf18d58c1680b9CC`
-  - `0x33F34938981588Df03c8eB291C6abe75612eA49a`
 - **Cơ chế tự động khi khởi động Backend (`AccountsService.onModuleInit`)**:
   - Xóa các bản ghi mang vai trò `ADMIN` khỏi bảng `UserAccount` (bảng này chỉ quản lý 4 vai trò chuỗi cung ứng).
-  - Đảm bảo 2 ví Admin luôn có bản ghi `APPROVED` với thông tin cá nhân (`phoneNumber`, `email`, `address`) để trống.
+  - Đảm bảo ví Admin luôn có bản ghi `APPROVED` với thông tin cá nhân (`phoneNumber`, `email`, `address`) để trống.
   - Chuẩn hóa tách riêng SĐT, Email, Địa chỉ từ trường `contactInfo` cũ.
 - **Chế độ Kiểm thử nhanh cho Admin trên `/register`:**
   - Khi kết nối ví Admin vào `/register`, màn hình tự chuyển sang *"Thiết Lập Vai Trò Thử Nghiệm"* cho phép chọn nhanh 1 trong 4 vai trò (`PRODUCER`, `INSPECTOR`, `LOGISTICS`, `DISTRIBUTOR`).
@@ -231,7 +230,7 @@ Client (HTTPS :443) ──▶ Nginx (agritrace-nginx, Let's Encrypt SSL voting.i
 | `/trace/[batchId]` (`trace/[batchId]/page.tsx`) | Người tiêu dùng / Đối tác | Trang chi tiết nguồn gốc đã xác thực 1:1 với Blockchain: hiển thị mã QR sản phẩm (tải về `QR-<batchId>.png`), 4 bảng thông tin chi tiết kèm **timestamp on-chain**, link **Giao dịch Blockchain** tới PolygonScan, **IPFS CID**, và **Image Lightbox** (phóng to/thu nhỏ `50%–300%`, phím `Esc`/`+`/`-`, tải ảnh). |
 | `/register` (`register/page.tsx`) | Đối tác mới & Admin | Đối tác nhập SĐT, Email và chọn 1 trong 4 vai trò gửi duyệt; Ví Admin hiển thị chế độ *Thiết lập Vai trò Thử nghiệm* đồng bộ thẳng lên Smart Contract. |
 | `/portal` (`portal/page.tsx`) | 4 vai trò đã `APPROVED` | Cổng nhập liệu Blockchain-First. **Producer** điền form tạo lô và nhận modal QR (`ma-qr-<batchId>.png`). **Inspector / Logistics / Distributor** phải quét QR hợp lệ đúng giai đoạn mới mở form nhập liệu. Hỗ trợ **Role Switcher** cho ví có nhiều vai trò. |
-| `/admin` (`admin/page.tsx`) | 2 ví Admin gán cứng | Tab *Tài Khoản* (lọc `Chờ duyệt` / `Đã duyệt` / `Từ chối`, bấm Duyệt sẽ gọi `grantRole` trên Polygon Amoy trước khi lưu DB) & Tab *Thống Kê*. |
+| `/admin` (`admin/page.tsx`) | Ví Admin gán cứng | Tab *Tài Khoản* (lọc `Chờ duyệt` / `Đã duyệt` / `Từ chối`, bấm Duyệt sẽ gọi `grantRole` trên Polygon Amoy trước khi lưu DB) & Tab *Thống Kê*. |
 | `/superadmin` (`superadmin/page.tsx`) | Admin / Người giữ Key | Quản trị toàn diện User, Batch, SystemConfig (CRUD) và công cụ *Clean Database* phục vụ kiểm thử. |
 
 ---

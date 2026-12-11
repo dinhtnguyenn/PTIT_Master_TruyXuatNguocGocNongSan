@@ -93,13 +93,12 @@ CSDL (`UserAccount`) hỗ trợ gán một hoặc nhiều vai trò chuỗi cung 
 
 ### 4.2. Hai Cấp độ Quản trị & Ví Admin Gán Cứng
 
-Hệ thống quy định sẵn **2 địa chỉ ví Quản trị viên (`ADMIN`)** trong [admin.constants.ts](backend/src/admin.constants.ts) và [constants.ts](frontend/src/lib/constants.ts):
+Hệ thống quy định sẵn **địa chỉ ví Quản trị viên (`ADMIN`)** trong [admin.constants.ts](backend/src/admin.constants.ts) và [constants.ts](frontend/src/lib/constants.ts):
 * `0xd308d759F0986aADe715d8B2bf18d58c1680b9CC`
-* `0x33F34938981588Df03c8eB291C6abe75612eA49a`
 
 **Đặc quyền & Cơ chế hoạt động:**
-- Khi khởi động (`AccountsService.onModuleInit`), Backend tự động loại bỏ các bản ghi có vai trò `ADMIN` khỏi bảng `UserAccount` và đảm bảo 2 ví Admin luôn ở trạng thái `APPROVED` (không lưu SĐT, Email, Địa chỉ).
-- **Trang Quản trị (`/admin`)**: Chỉ hiển thị trên Navbar và cho phép truy cập với 2 ví Admin. Hỗ trợ duyệt hồ sơ (`PENDING` $\rightarrow$ `APPROVED` kèm gọi hàm `grantRole` trên Smart Contract), từ chối (`REJECTED`) và xem thống kê tài khoản/lô hàng.
+- Khi khởi động (`AccountsService.onModuleInit`), Backend tự động loại bỏ các bản ghi có vai trò `ADMIN` khỏi bảng `UserAccount` và đảm bảo ví Admin luôn ở trạng thái `APPROVED` (không lưu SĐT, Email, Địa chỉ).
+- **Trang Quản trị (`/admin`)**: Chỉ hiển thị trên Navbar và cho phép truy cập với ví Admin. Hỗ trợ duyệt hồ sơ (`PENDING` $\rightarrow$ `APPROVED` kèm gọi hàm `grantRole` trên Smart Contract), từ chối (`REJECTED`) và xem thống kê tài khoản/lô hàng.
 - **Chế độ Đổi Vai trò Thử nghiệm (`/register`)**: Khi ví Admin truy cập `/register`, giao diện tự động chuyển sang *"Thiết Lập Vai Trò Thử Nghiệm"*, kiểm tra `hasRole` trên Smart Contract (chỉ yêu cầu ký `grantRole` nếu chưa có quyền) và đồng bộ qua `PATCH /api/accounts/:id/roles`.
 - **Trang Superadmin (`/superadmin`)**: Xác thực qua Header `x-wallet-address` (ví Admin) hoặc `x-superadmin-key` (giá trị `SUPERADMIN_KEY` trong bảng `SystemConfig`, mặc định `agritrace_root_2026`). Cung cấp CRUD toàn diện cho `UserAccount`, `Batch`, `SystemConfig` và công cụ dọn sạch dữ liệu kiểm thử (`POST /api/superadmin/clean-database`).
 
@@ -259,7 +258,7 @@ PTIT_Master_TruyXuatNguocGocNongSan/
 │   │   ├── config/                 # Cấu hình động SystemConfig & seed mặc định
 │   │   ├── superadmin/             # API quản trị toàn diện CRUD & clean-database
 │   │   ├── upload/                 # Multer upload, tính IPFS CIDv0 & đồng bộ Pinata
-│   │   ├── admin.constants.ts      # Danh sách 2 ví Admin gán cứng
+│   │   ├── admin.constants.ts      # Danh sách ví Admin gán cứng
 │   │   ├── hash.util.ts            # canonicalizeJson & computeSha256
 │   │   └── main.ts                 # Bootstrap NestJS, ValidationPipe & Swagger (/api/docs)
 │   └── Dockerfile

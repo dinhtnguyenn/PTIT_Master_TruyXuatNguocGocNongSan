@@ -41,10 +41,9 @@ export async function getDynamicExplorerUrl(): Promise<string> {
   return cfg.EXPLORER_URL || 'https://amoy.polygonscan.com';
 }
 
-// 2 địa chỉ ví Admin cố định của hệ thống
+// Địa chỉ ví Admin cố định của hệ thống
 export const HARDCODED_ADMIN_WALLETS = [
   '0xd308d759F0986aADe715d8B2bf18d58c1680b9CC'.toLowerCase(),
-  '0x33F34938981588Df03c8eB291C6abe75612eA49a'.toLowerCase(),
 ];
 
 export function isHardcodedAdmin(addr?: string | null): boolean {

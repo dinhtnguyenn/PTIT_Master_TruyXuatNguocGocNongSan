@@ -33,7 +33,7 @@ export class ConfigService implements OnModuleInit {
       },
       {
         key: 'ADMIN_WALLETS',
-        value: '0xd308d759F0986aADe715d8B2bf18d58c1680b9CC,0x33F34938981588Df03c8eB291C6abe75612eA49a',
+        value: '0xd308d759F0986aADe715d8B2bf18d58c1680b9CC',
         description: 'Danh sách địa chỉ ví Admin hệ thống (phân cách bởi dấu phẩy)',
       },
       {
@@ -60,6 +60,14 @@ export class ConfigService implements OnModuleInit {
       if (!existing) {
         await this.prisma.systemConfig.create({
           data: item,
+        });
+      } else if (
+        item.key === 'ADMIN_WALLETS' &&
+        existing.value.toLowerCase() === '0xd308d759f0986aade715d8b2bf18d58c1680b9cc,0x33f34938981588df03c8eb291c6abe75612ea49a'
+      ) {
+        await this.prisma.systemConfig.update({
+          where: { key: 'ADMIN_WALLETS' },
+          data: { value: item.value },
         });
       }
     }
