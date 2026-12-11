@@ -2,6 +2,7 @@ import { Injectable, BadRequestException, NotFoundException, OnModuleInit } from
 import { ethers } from 'ethers';
 import { PrismaService } from '../prisma.service';
 import { ConfigService } from '../config/config.service';
+import { UploadService } from '../upload/upload.service';
 import { computeSha256 } from '../hash.util';
 import { extractCidFromUrl } from '../upload/ipfs.util';
 import { CreateProducerBatchDto } from './dto/create-producer-batch.dto';
@@ -90,6 +91,7 @@ export class BatchesService implements OnModuleInit {
   constructor(
     private prisma: PrismaService,
     private configService: ConfigService,
+    private uploadService: UploadService,
   ) {}
 
   async onModuleInit() {
@@ -130,7 +132,11 @@ export class BatchesService implements OnModuleInit {
       throw new BadRequestException(`Mã lô hàng '${dto.batchId}' đã tồn tại!`);
     }
 
-    const finalProductCid = dto.productImageCid?.trim() || extractCidFromUrl(dto.productImageUrl) || '';
+    let finalProductCid = dto.productImageCid?.trim() || '';
+    if (!finalProductCid && dto.productImageUrl?.trim()) {
+      const cidRes = await this.fetchImageCidViaApi(dto.productImageUrl);
+      finalProductCid = cidRes.cid || extractCidFromUrl(dto.productImageUrl) || '';
+    }
 
     const payload = {
       batchId: dto.batchId,
@@ -155,7 +161,6 @@ export class BatchesService implements OnModuleInit {
   // 1. PRODUCER: Lưu lô sản phẩm sau khi đã xác thực (và ký Blockchain thành công)
   async recordProducer(dto: CreateProducerBatchDto) {
     const { dataHash, wallet } = await this.prepareProducer(dto);
-    const finalProductCid = dto.productImageCid?.trim() || extractCidFromUrl(dto.productImageUrl) || null;
 
     const batch = await this.prisma.batch.create({
       data: {
@@ -170,7 +175,6 @@ export class BatchesService implements OnModuleInit {
         cultivationStartDate: new Date(dto.cultivationStartDate),
         harvestDate: new Date(dto.harvestDate),
         productImageUrl: dto.productImageUrl,
-        productImageCid: finalProductCid,
         producerDataHash: dataHash,
         producerTxHash: dto.producerTxHash || null,
         producerWallet: wallet,
@@ -205,7 +209,11 @@ export class BatchesService implements OnModuleInit {
       throw new BadRequestException(`Lô hàng không ở trạng thái hợp lệ để kiểm định!`);
     }
 
-    const finalCertCid = dto.certImageCid?.trim() || extractCidFromUrl(dto.certImageUrl) || '';
+    let finalCertCid = dto.certImageCid?.trim() || '';
+    if (!finalCertCid && dto.certImageUrl?.trim()) {
+      const cidRes = await this.fetchImageCidViaApi(dto.certImageUrl);
+      finalCertCid = cidRes.cid || extractCidFromUrl(dto.certImageUrl) || '';
+    }
 
     const payload = {
       batchId: dto.batchId,
@@ -228,7 +236,6 @@ export class BatchesService implements OnModuleInit {
   // 2. INSPECTOR: Ghi nhận kiểm định
   async recordInspector(dto: InspectBatchDto) {
     const { dataHash, wallet } = await this.prepareInspector(dto);
-    const finalCertCid = dto.certImageCid?.trim() || extractCidFromUrl(dto.certImageUrl) || null;
 
     const updated = await this.prisma.batch.update({
       where: { batchId: dto.batchId },
@@ -241,7 +248,6 @@ export class BatchesService implements OnModuleInit {
         issuedDate: new Date(dto.issuedDate),
         expiryDate: new Date(dto.expiryDate),
         certImageUrl: dto.certImageUrl,
-        certImageCid: finalCertCid,
         inspectorDataHash: dataHash,
         inspectorTxHash: dto.inspectorTxHash || null,
         inspectorWallet: wallet,
@@ -465,6 +471,31 @@ export class BatchesService implements OnModuleInit {
     return Array.from(new Set([localYmdHm, utcYmdHm, vnYmdHm, d.toISOString()]));
   }
 
+  private async fetchImageCidViaApi(imageUrl?: string | null): Promise<{
+    cid: string | null;
+    error?: string;
+  }> {
+    const trimmed = (imageUrl || '').trim();
+    if (!trimmed) {
+      return { cid: '' };
+    }
+
+    const port = process.env.PORT || 4000;
+    try {
+      const res = await fetch(
+        `http://127.0.0.1:${port}/api/upload/cid?url=${encodeURIComponent(trimmed)}`,
+      );
+      if (res.ok) {
+        const data: any = await res.json();
+        return { cid: data?.cid ?? null, error: data?.error };
+      }
+    } catch {
+      // Fallback sang UploadService trực tiếp nếu HTTP server chưa bind cổng
+    }
+
+    return this.uploadService.getCidFromImageUrl(trimmed);
+  }
+
   private matchesAnyPayloadHash(expectedHash: string, payloads: Record<string, any>[]): boolean {
     const target = expectedHash.toLowerCase();
     return payloads.some((payload) => computeSha256(payload).toLowerCase() === target);
@@ -613,9 +644,18 @@ export class BatchesService implements OnModuleInit {
       };
     }
 
-    // 1. Đối soát dataHash giai đoạn Sản xuất (Producer)
+    // 1. Đối soát dataHash giai đoạn Sản xuất (Producer) - lấy CID ảnh qua API từ file ảnh thực tế
+    const productCidRes = await this.fetchImageCidViaApi(dbBatch.productImageUrl);
+    if (productCidRes.cid === null) {
+      return {
+        verified: false,
+        currentStage: stageNum,
+        error: productCidRes.error || 'Không thể lấy mã CID từ ảnh nông sản để xác thực toàn vẹn dữ liệu.',
+      };
+    }
+    const finalProductCid = productCidRes.cid;
+
     const producerPayloads: Record<string, any>[] = [];
-    const finalProductCid = dbBatch.productImageCid?.trim() || extractCidFromUrl(dbBatch.productImageUrl) || '';
     for (const cultivationStartDate of this.getDateCandidates(dbBatch.cultivationStartDate)) {
       for (const harvestDate of this.getDateCandidates(dbBatch.harvestDate)) {
         producerPayloads.push({
@@ -646,10 +686,20 @@ export class BatchesService implements OnModuleInit {
       return { verified: false, currentStage: stageNum, error: producerErr };
     }
 
-    // 2. Đối soát dataHash giai đoạn Kiểm định (Inspector)
+    // 2. Đối soát dataHash giai đoạn Kiểm định (Inspector) - lấy CID ảnh chứng nhận qua API
+    let finalCertCid = '';
     if (stageNum >= 1) {
+      const certCidRes = await this.fetchImageCidViaApi(dbBatch.certImageUrl);
+      if (certCidRes.cid === null) {
+        return {
+          verified: false,
+          currentStage: stageNum,
+          error: certCidRes.error || 'Không thể lấy mã CID từ ảnh chứng nhận kiểm định để xác thực toàn vẹn dữ liệu.',
+        };
+      }
+      finalCertCid = certCidRes.cid;
+
       const inspectorPayloads: Record<string, any>[] = [];
-      const finalCertCid = dbBatch.certImageCid?.trim() || extractCidFromUrl(dbBatch.certImageUrl) || '';
       for (const issuedDate of this.getDateCandidates(dbBatch.issuedDate)) {
         for (const expiryDate of this.getDateCandidates(dbBatch.expiryDate)) {
           inspectorPayloads.push({
@@ -791,7 +841,11 @@ export class BatchesService implements OnModuleInit {
 
     return {
       verified: true,
-      batch: dbBatch,
+      batch: {
+        ...dbBatch,
+        productImageCid: finalProductCid || null,
+        certImageCid: finalCertCid || null,
+      },
       stageNum,
       stageText,
       onChainTimes: {

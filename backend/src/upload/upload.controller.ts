@@ -1,6 +1,8 @@
 import {
   Controller,
+  Get,
   Post,
+  Query,
   UploadedFile,
   UseInterceptors,
   BadRequestException,
@@ -10,6 +12,7 @@ import { diskStorage } from 'multer';
 import { extname } from 'path';
 import * as fs from 'fs';
 import { computeIpfsCidV0, pinFileToPinata } from './ipfs.util';
+import { UploadService } from './upload.service';
 
 const uploadDir = './uploads';
 if (!fs.existsSync(uploadDir)) {
@@ -18,6 +21,13 @@ if (!fs.existsSync(uploadDir)) {
 
 @Controller('upload')
 export class UploadController {
+  constructor(private readonly uploadService: UploadService) {}
+
+  @Get('cid')
+  async getImageCid(@Query('url') url?: string) {
+    return this.uploadService.getCidFromImageUrl(url);
+  }
+
   @Post()
   @UseInterceptors(
     FileInterceptor('file', {

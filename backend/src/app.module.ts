@@ -4,7 +4,7 @@ import { join } from 'path';
 import { PrismaService } from './prisma.service';
 import { AccountsModule } from './accounts/accounts.module';
 import { BatchesModule } from './batches/batches.module';
-import { UploadController } from './upload/upload.controller';
+import { UploadModule } from './upload/upload.module';
 import { ConfigModule } from './config/config.module';
 import { SuperadminModule } from './superadmin/superadmin.module';
 import { AppController } from './app.controller';
@@ -22,9 +22,10 @@ import { AppController } from './app.controller';
     ConfigModule,
     AccountsModule,
     BatchesModule,
+    UploadModule,
     SuperadminModule,
   ],
-  controllers: [AppController, UploadController],
+  controllers: [AppController],
   providers: [PrismaService],
 })
 export class AppModule {}
