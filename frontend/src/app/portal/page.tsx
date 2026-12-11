@@ -28,7 +28,6 @@ import {
   isWalletDisconnected,
   sendContractTx,
   formatBlockchainError,
-  getProvider,
   updateMetaMaskRpc,
 } from '../../lib/web3';
 import {
@@ -36,11 +35,9 @@ import {
   ROLE_LABELS,
   STAGE_LABELS,
   isHardcodedAdmin,
-  CONTRACT_ABI,
-  getDynamicContractAddress,
+  verifyBatchOnBackend,
 } from '../../lib/constants';
 import { useToast } from '../../components/ToastProvider';
-import { ethers } from 'ethers';
 
 function generateBatchId(): string {
   return `BATCH-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -356,14 +353,18 @@ export default function SupplyChainPortalPage() {
     };
   }, []);
 
-  // QUÉT MÃ QR & ĐỐI SOÁT BLOCKCHAIN / THỨ TỰ QUY TRÌNH
+  // QUÉT MÃ QR & ĐỐI SOÁT BLOCKCHAIN / DATAHASH / THỨ TỰ QUY TRÌNH TẠI BACKEND
   async function verifyBatch(scannedText: string, targetRole: 'INSPECTOR' | 'LOGISTICS' | 'DISTRIBUTOR') {
     let cleanId = scannedText.trim();
     if (cleanId.includes('/trace/')) {
       const parts = cleanId.split('/trace/');
       if (parts[1]) cleanId = parts[1].split('?')[0].split('#')[0].trim();
     }
-    cleanId = decodeURIComponent(cleanId).trim();
+    try {
+      cleanId = decodeURIComponent(cleanId).trim();
+    } catch {
+      cleanId = cleanId.trim();
+    }
     if (!cleanId) {
       toast.warning('Vui lòng quét mã QR của lô hàng!');
       return;
@@ -375,126 +376,43 @@ export default function SupplyChainPortalPage() {
     }));
 
     try {
-      // 1. Kiểm tra trên Blockchain qua Smart Contract Polygon Amoy
-      let existsOnChain = false;
-      let onChainProof: any = null;
-      try {
-        const readProvider = await getProvider();
-        const contractAddress = await getDynamicContractAddress();
-        const contract = new ethers.Contract(contractAddress, CONTRACT_ABI, readProvider);
-        existsOnChain = await contract.exists(cleanId);
-        if (existsOnChain) {
-          onChainProof = await contract.getBatchProof(cleanId);
-        }
-      } catch (e) {
-        console.warn('Lỗi đọc Smart Contract on-chain:', e);
-      }
+      const data = await verifyBatchOnBackend(cleanId, targetRole);
 
-      // 2. Lấy dữ liệu chi tiết từ CSDL
-      let dbBatch: any = null;
-      try {
-        const res = await fetch(`${API_BASE_URL}/batches/${cleanId}`);
-        if (res.ok) {
-          dbBatch = await res.json();
-        }
-      } catch (e) {}
-
-      // 3. KIỂM TRA 1: Lô hàng đã lưu lên Blockchain chưa?
-      if (!existsOnChain && (!dbBatch || !dbBatch.producerTxHash)) {
-        const errorMsg = `Lô hàng '${cleanId}' chưa được lưu trên Blockchain. Vui lòng kiểm tra lại mã QR hoặc yêu cầu Nhà sản xuất hoàn tất việc ký và ghi nhận lô hàng.`;
+      if (!data.verified || !data.batch) {
+        const errorMsg =
+          data.error ||
+          `Xác thực lô hàng '${cleanId}' thất bại. Không thể tiếp nhận lô hàng này.`;
         setBatchVerifications((prev) => ({
           ...prev,
-          [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: undefined },
+          [targetRole]: {
+            loading: false,
+            error: errorMsg,
+            result: null,
+            currentStage: data.currentStage,
+          },
         }));
         if (targetRole === 'INSPECTOR') setInspectorForm((f) => ({ ...f, batchId: '' }));
         if (targetRole === 'LOGISTICS') setLogisticsForm((f) => ({ ...f, batchId: '' }));
         if (targetRole === 'DISTRIBUTOR') setDistributorForm((f) => ({ ...f, batchId: '' }));
+        toast.error(errorMsg, 'Xác thực mã QR thất bại');
         return;
       }
 
-      // 4. KIỂM TRA 2: Xác định giai đoạn hiện tại (0: Created, 1: Inspected, 2: InTransit, 3: Delivered)
-      let stageNum = 0;
-      if (onChainProof && onChainProof.currentStage !== undefined) {
-        stageNum = Number(onChainProof.currentStage);
-      } else if (dbBatch) {
-        if (dbBatch.stage === 'CREATED') stageNum = 0;
-        else if (dbBatch.stage === 'INSPECTED') stageNum = 1;
-        else if (dbBatch.stage === 'IN_TRANSIT') stageNum = 2;
-        else if (dbBatch.stage === 'DELIVERED') stageNum = 3;
-      }
+      const dbBatch = data.batch;
+      const stageNum = Number(data.stageNum ?? 0);
+      const stageText = data.stageText || 'Chưa xác định';
 
-      const STAGE_NAMES = [
-        '1. Đã sản xuất',
-        '2. Đã kiểm định',
-        '3. Đang vận chuyển',
-        '4. Đã phân phối',
-      ];
-      const stageText = STAGE_NAMES[stageNum] || 'Chưa xác định';
-
-      // 5. Kiểm tra đúng giai đoạn tiếp nhận
-      if (targetRole === 'INSPECTOR') {
-        if (stageNum > 0) {
-          const errorMsg = `Lô hàng '${cleanId}' đã được kiểm định trước đó (Giai đoạn hiện tại: ${stageText}). Không thể thực hiện kiểm định lại để tránh trùng lặp dữ liệu.`;
-          setBatchVerifications((prev) => ({
-            ...prev,
-            [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: stageNum },
-          }));
-          setInspectorForm((f) => ({ ...f, batchId: '' }));
-          return;
-        }
-      } else if (targetRole === 'LOGISTICS') {
-        if (stageNum < 1) {
-          const errorMsg = `Lô hàng '${cleanId}' mới ở giai đoạn [${stageText}] và chưa được Đơn vị Kiểm định đánh giá chất lượng. Vui lòng hoàn thành khâu Kiểm định trước khi tiếp nhận vận chuyển.`;
-          setBatchVerifications((prev) => ({
-            ...prev,
-            [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: stageNum },
-          }));
-          setLogisticsForm((f) => ({ ...f, batchId: '' }));
-          return;
-        }
-        if (stageNum > 1) {
-          const errorMsg = `Lô hàng '${cleanId}' đã/đang được vận chuyển (Giai đoạn hiện tại: ${stageText}). Không thể tạo hành trình vận chuyển mới.`;
-          setBatchVerifications((prev) => ({
-            ...prev,
-            [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: stageNum },
-          }));
-          setLogisticsForm((f) => ({ ...f, batchId: '' }));
-          return;
-        }
-      } else if (targetRole === 'DISTRIBUTOR') {
-        if (stageNum < 2) {
-          const errorMsg = `Lô hàng '${cleanId}' hiện ở giai đoạn [${stageText}] và chưa qua khâu Vận chuyển. Vui lòng hoàn thành khâu Vận chuyển trước khi tiếp nhận phân phối.`;
-          setBatchVerifications((prev) => ({
-            ...prev,
-            [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: stageNum },
-          }));
-          setDistributorForm((f) => ({ ...f, batchId: '' }));
-          return;
-        }
-        if (stageNum > 2) {
-          const errorMsg = `Lô hàng '${cleanId}' đã được tiếp nhận phân phối hoàn tất trước đó. Toàn bộ chuỗi cung ứng của lô hàng đã kết thúc.`;
-          setBatchVerifications((prev) => ({
-            ...prev,
-            [targetRole]: { loading: false, error: errorMsg, result: null, currentStage: stageNum },
-          }));
-          setDistributorForm((f) => ({ ...f, batchId: '' }));
-          return;
-        }
-      }
-
-      // 6. XÁC THỰC THÀNH CÔNG!
       const verifyData = {
-        batchId: cleanId,
-        productName: dbBatch?.productName || onChainProof?.productName || 'Nông sản',
-        category: dbBatch?.category || '—',
-        weight: dbBatch?.weight || 0,
-        quantity: dbBatch?.quantity || 0,
-        productionLocation: dbBatch?.productionLocation || '—',
-        producerTxHash: dbBatch?.producerTxHash || null,
+        batchId: dbBatch.batchId || cleanId,
+        productName: dbBatch.productName || 'Nông sản',
+        category: dbBatch.category || '—',
+        weight: dbBatch.weight || 0,
+        quantity: dbBatch.quantity || 0,
+        productionLocation: dbBatch.productionLocation || '—',
+        producerTxHash: dbBatch.producerTxHash || null,
         stageNum,
         stageText,
         dbBatch,
-        onChainProof,
       };
 
       setBatchVerifications((prev) => ({
@@ -503,19 +421,24 @@ export default function SupplyChainPortalPage() {
       }));
 
       // Tự động gán mã lô vào form tương ứng
-      if (targetRole === 'INSPECTOR') setInspectorForm((f) => ({ ...f, batchId: cleanId }));
-      if (targetRole === 'LOGISTICS') setLogisticsForm((f) => ({ ...f, batchId: cleanId }));
-      if (targetRole === 'DISTRIBUTOR') setDistributorForm((f) => ({ ...f, batchId: cleanId }));
+      if (targetRole === 'INSPECTOR') setInspectorForm((f) => ({ ...f, batchId: verifyData.batchId }));
+      if (targetRole === 'LOGISTICS') setLogisticsForm((f) => ({ ...f, batchId: verifyData.batchId }));
+      if (targetRole === 'DISTRIBUTOR') setDistributorForm((f) => ({ ...f, batchId: verifyData.batchId }));
 
       toast.success(
-        `Xác thực thành công lô hàng '${cleanId}'! Đã lưu Blockchain & đúng giai đoạn tiếp nhận.`,
+        `Xác thực thành công lô hàng '${verifyData.batchId}'! Toàn vẹn dataHash & đúng giai đoạn tiếp nhận.`,
         'Xác thực mã QR thành công'
       );
     } catch (err: any) {
+      const errorMsg = err?.message || 'Không thể kết nối máy chủ để xác thực lô hàng.';
       setBatchVerifications((prev) => ({
         ...prev,
-        [targetRole]: { loading: false, error: err.message || 'Lỗi kiểm tra lô hàng', result: null },
+        [targetRole]: { loading: false, error: errorMsg, result: null },
       }));
+      if (targetRole === 'INSPECTOR') setInspectorForm((f) => ({ ...f, batchId: '' }));
+      if (targetRole === 'LOGISTICS') setLogisticsForm((f) => ({ ...f, batchId: '' }));
+      if (targetRole === 'DISTRIBUTOR') setDistributorForm((f) => ({ ...f, batchId: '' }));
+      toast.error(errorMsg, 'Xác thực mã QR thất bại');
     }
   }
 

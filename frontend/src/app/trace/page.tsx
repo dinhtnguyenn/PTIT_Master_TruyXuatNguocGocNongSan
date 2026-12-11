@@ -1,16 +1,44 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { Search, QrCode, ArrowRight } from 'lucide-react';
-import { API_BASE_URL, STAGE_LABELS, formatDateTime } from '../../lib/constants';
+import { API_BASE_URL, STAGE_LABELS, formatDateTime, verifyBatchOnBackend } from '../../lib/constants';
 import QrScannerModal from '../../components/QrScannerModal';
+import { useToast } from '../../components/ToastProvider';
 
 export default function TraceIndexPage() {
+  const router = useRouter();
+  const { toast } = useToast();
+  const verifyingRef = useRef(false);
   const [batches, setBatches] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+
+  async function handleOpenBatch(batchId: string) {
+    if (verifyingRef.current) return;
+    verifyingRef.current = true;
+    try {
+      const data = await verifyBatchOnBackend(batchId);
+      if (data.verified) {
+        router.push(`/trace/${encodeURIComponent(batchId)}`);
+      } else {
+        toast.error(
+          data.error || `Lô hàng '${batchId}' xác thực thất bại. Không thể truy cập lô hàng này.`,
+          'Xác thực lô hàng thất bại'
+        );
+      }
+    } catch {
+      toast.error(
+        'Không thể kết nối máy chủ để xác thực lô hàng. Vui lòng thử lại sau.',
+        'Lỗi xác thực lô hàng'
+      );
+    } finally {
+      verifyingRef.current = false;
+    }
+  }
 
   useEffect(() => {
     async function loadBatches() {
@@ -108,6 +136,10 @@ export default function TraceIndexPage() {
                 </span>
                 <Link
                   href={`/trace/${batch.batchId}`}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleOpenBatch(batch.batchId);
+                  }}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 hover:text-emerald-700"
                 >
                   Xem chi tiết <ArrowRight className="w-3.5 h-3.5" />
@@ -122,6 +154,7 @@ export default function TraceIndexPage() {
       <QrScannerModal
         isOpen={isScannerOpen}
         onClose={() => setIsScannerOpen(false)}
+        onScanSuccess={(batchId) => handleOpenBatch(batchId)}
       />
     </div>
   );

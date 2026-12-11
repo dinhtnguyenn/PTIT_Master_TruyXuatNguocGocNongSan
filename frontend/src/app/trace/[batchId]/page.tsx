@@ -21,10 +21,10 @@ import {
   getDynamicExplorerUrl,
   formatDate,
   formatDateTime,
-  formatRelativeTime,
+  verifyBatchOnBackend,
 } from '../../../lib/constants';
-import { getContract, truncateAddress } from '../../../lib/web3';
 import CopyableAddress from '../../../components/CopyableAddress';
+import { useToast } from '../../../components/ToastProvider';
 
 function formatImageUrl(url?: string | null): string {
   if (!url) return '';
@@ -75,8 +75,10 @@ function StageCardHeader({
 export default function TraceDetailPage() {
   const params = useParams();
   const batchId = params?.batchId as string;
+  const { toast } = useToast();
 
   const [batch, setBatch] = useState<any>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const [onChainTimes, setOnChainTimes] = useState<{
     production?: number | null;
     inspection?: number | null;
@@ -135,44 +137,35 @@ export default function TraceDetailPage() {
 
     async function loadData() {
       setLoading(true);
+      setVerifyError(null);
       try {
-        const res = await fetch(`${API_BASE_URL}/batches/${batchId}`);
-        if (!res.ok) throw new Error('Không tìm thấy thông tin');
-        const data = await res.json();
-        setBatch(data);
+        const data = await verifyBatchOnBackend(batchId);
+        if (!data.verified || !data.batch) {
+          const errMsg =
+            data.error ||
+            `Xác thực lô hàng '${batchId}' thất bại. Không thể truy cập thông tin lô hàng này.`;
+          setBatch(null);
+          setVerifyError(errMsg);
+          toast.error(errMsg, 'Xác thực lô hàng thất bại');
+          return;
+        }
 
-        // Sinh mã QR và đọc thời gian ghi nhận thực tế trên Smart Contract song song
+        setBatch(data.batch);
+        setOnChainTimes(data.onChainTimes || {});
+
+        // Sinh mã QR song song
         const currentUrl =
           typeof window !== 'undefined' && window.location.href
             ? window.location.href
             : `/trace/${batchId}`;
-        const qrPromise = QRCode.toDataURL(currentUrl, { width: 200, margin: 1 })
+        await QRCode.toDataURL(currentUrl, { width: 200, margin: 1 })
           .then((qrUrl) => setQrDataUrl(qrUrl))
           .catch(() => {});
-
-        const toMs = (ts: any): number | null => {
-          const n = Number(ts || 0);
-          return n > 0 ? n * 1000 : null;
-        };
-
-        const proofPromise = (async () => {
-          try {
-            const contract = await getContract(false);
-            const proof: any = await Promise.race([
-              contract.getBatchProof(batchId),
-              new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 3000)),
-            ]);
-            setOnChainTimes({
-              production: toMs(proof?.production?.timestamp),
-              inspection: toMs(proof?.inspection?.timestamp),
-              logistics: toMs(proof?.logistics?.timestamp),
-              distribution: toMs(proof?.distribution?.timestamp),
-            });
-          } catch (_) {}
-        })();
-
-        await Promise.all([qrPromise, proofPromise]);
-      } catch (err) {
+      } catch (err: any) {
+        const errMsg = 'Không thể kết nối máy chủ để xác thực lô hàng. Vui lòng thử lại sau.';
+        setBatch(null);
+        setVerifyError(errMsg);
+        toast.error(errMsg, 'Lỗi xác thực lô hàng');
       } finally {
         setLoading(false);
       }
@@ -189,8 +182,12 @@ export default function TraceDetailPage() {
     return (
       <div className="max-w-md mx-auto py-20 text-center">
         <AlertTriangle className="w-10 h-10 text-rose-500 mx-auto mb-2" />
-        <h1 className="text-base font-bold text-slate-800">Không tìm thấy lô hàng</h1>
-        <p className="text-xs text-slate-500 mt-1">Mã lô hàng {batchId} không tồn tại trên hệ thống.</p>
+        <h1 className="text-base font-bold text-slate-800">
+          {verifyError ? 'Xác thực lô hàng thất bại' : 'Không tìm thấy lô hàng'}
+        </h1>
+        <p className="text-xs text-slate-500 mt-1">
+          {verifyError || `Mã lô hàng ${batchId} không tồn tại trên hệ thống.`}
+        </p>
       </div>
     );
   }

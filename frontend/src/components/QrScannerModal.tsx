@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Camera, Upload, X, AlertCircle, Loader2 } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
 import { useToast } from './ToastProvider';
+import { verifyBatchOnBackend } from '../lib/constants';
 
 interface QrScannerModalProps {
   isOpen: boolean;
@@ -44,7 +45,22 @@ export default function QrScannerModal({ isOpen, onClose, onScanSuccess, title }
     if (onScanSuccess) {
       onScanSuccess(batchId);
     } else {
-      router.push(`/trace/${batchId}`);
+      try {
+        const data = await verifyBatchOnBackend(batchId);
+        if (data.verified) {
+          router.push(`/trace/${encodeURIComponent(batchId)}`);
+        } else {
+          toast.error(
+            data.error || `Lô hàng '${batchId}' xác thực thất bại. Không thể truy cập lô hàng này.`,
+            'Xác thực mã QR thất bại'
+          );
+        }
+      } catch {
+        toast.error(
+          'Không thể kết nối máy chủ để xác thực mã QR. Vui lòng thử lại sau.',
+          'Lỗi xác thực mã QR'
+        );
+      }
     }
   }
 

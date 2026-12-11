@@ -60,6 +60,36 @@ export async function checkIsAdminWallet(addr?: string | null): Promise<boolean>
   return isHardcodedAdmin(addr);
 }
 
+export async function verifyBatchOnBackend(
+  batchId: string,
+  targetRole?: 'INSPECTOR' | 'LOGISTICS' | 'DISTRIBUTOR',
+): Promise<{
+  verified: boolean;
+  error?: string;
+  currentStage?: number;
+  stageNum?: number;
+  stageText?: string;
+  batch?: any;
+  onChainTimes?: {
+    production?: number | null;
+    inspection?: number | null;
+    logistics?: number | null;
+    distribution?: number | null;
+  };
+}> {
+  const qs = targetRole ? `?targetRole=${encodeURIComponent(targetRole)}` : '';
+  const res = await fetch(`${API_BASE_URL}/batches/${encodeURIComponent(batchId)}/verify${qs}`);
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.verified || !data?.batch) {
+    return {
+      verified: false,
+      error: data?.error || data?.message || `Xác thực lô hàng '${batchId}' thất bại.`,
+      currentStage: data?.currentStage,
+    };
+  }
+  return data;
+}
+
 export const ROLE_HASHES = {
   ADMIN: ethers.ZeroHash,
   PRODUCER: ethers.keccak256(ethers.toUtf8Bytes("PRODUCER_ROLE")),

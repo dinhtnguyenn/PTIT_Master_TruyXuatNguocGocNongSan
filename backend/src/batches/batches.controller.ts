@@ -67,6 +67,14 @@ export class BatchesController {
     return this.batchesService.findAll(stage);
   }
 
+  @Get(':batchId/verify')
+  verifyBatch(
+    @Param('batchId') batchId: string,
+    @Query('targetRole') targetRole?: string,
+  ) {
+    return this.batchesService.verifyBatch(batchId, targetRole);
+  }
+
   @Get(':batchId')
   findByBatchId(@Param('batchId') batchId: string) {
     return this.batchesService.findByBatchId(batchId);
