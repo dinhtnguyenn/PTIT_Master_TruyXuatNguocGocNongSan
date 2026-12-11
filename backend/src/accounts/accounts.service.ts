@@ -259,7 +259,7 @@ export class AccountsService implements OnModuleInit {
       email: isAdmin ? '' : (account.email || ''),
       isAdmin,
       isRegistered: true,
-      status: 'APPROVED',
+      status: isAdmin ? 'APPROVED' : account.status,
     };
   }
 
