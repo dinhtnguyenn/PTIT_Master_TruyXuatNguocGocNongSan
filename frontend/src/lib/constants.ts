@@ -194,3 +194,35 @@ export function formatDateTime(dateInput: any): string {
   return `${padZero(d.getHours())}:${padZero(d.getMinutes())}:${padZero(d.getSeconds())} ${padZero(d.getDate())}/${padZero(d.getMonth() + 1)}/${d.getFullYear()}`;
 }
 
+export function formatRelativeTime(dateInput: string | number | Date | undefined | null): string {
+  if (!dateInput) return 'Chưa cập nhật';
+  const date = typeof dateInput === 'number'
+    ? new Date(dateInput * (dateInput < 10000000000 ? 1000 : 1))
+    : new Date(dateInput);
+  if (isNaN(date.getTime())) return 'Chưa cập nhật';
+
+  const now = new Date();
+  const diffMs = now.getTime() - date.getTime();
+  if (diffMs < 0) return 'Vừa xong';
+
+  const diffSec = Math.floor(diffMs / 1000);
+  if (diffSec < 60) return 'Vừa xong';
+
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin} phút trước`;
+
+  const diffHour = Math.floor(diffMin / 60);
+  if (diffHour < 24) return `${diffHour} giờ trước`;
+
+  const diffDay = Math.floor(diffHour / 24);
+  if (diffDay <= 30) return `${diffDay} ngày trước`;
+
+  const hours = padZero(date.getHours());
+  const minutes = padZero(date.getMinutes());
+  const seconds = padZero(date.getSeconds());
+  const day = padZero(date.getDate());
+  const month = padZero(date.getMonth() + 1);
+  const year = date.getFullYear();
+  return `${hours}:${minutes}:${seconds} ${day}/${month}/${year}`;
+}
+

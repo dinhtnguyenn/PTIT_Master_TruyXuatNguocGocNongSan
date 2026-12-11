@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Search, QrCode, ArrowRight } from 'lucide-react';
-import { API_BASE_URL, STAGE_LABELS, formatDateTime, openVerifiedBatch } from '../lib/constants';
+import { API_BASE_URL, STAGE_LABELS, formatRelativeTime, openVerifiedBatch } from '../lib/constants';
 import QrScannerModal from '../components/QrScannerModal';
 import { useToast } from '../components/ToastProvider';
 
@@ -144,7 +144,7 @@ export default function HomePage() {
 
                 <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
                   <span className="text-[11px] text-slate-400">
-                    Cập nhật: {formatDateTime(batch.updatedAt || batch.createdAt || batch.harvestDate)}
+                    Cập nhật: {formatRelativeTime(batch.updatedAt || batch.createdAt || batch.harvestDate)}
                   </span>
                   <Link
                     href={`/trace/${batch.batchId}`}

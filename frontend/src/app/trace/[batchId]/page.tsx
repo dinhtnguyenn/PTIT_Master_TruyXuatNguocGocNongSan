@@ -21,6 +21,7 @@ import {
   getDynamicExplorerUrl,
   formatDate,
   formatDateTime,
+  formatRelativeTime,
   verifyBatchOnBackend,
   consumeVerifiedBatchHandoff,
 } from '../../../lib/constants';
@@ -213,7 +214,7 @@ export default function TraceDetailPage() {
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{batch.productName}</h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Loại: {batch.category || '—'} • Cập nhật: {formatDateTime(batch.updatedAt || batch.createdAt || batch.harvestDate)}
+            Loại: {batch.category || '—'} • Cập nhật: {formatRelativeTime(batch.updatedAt || batch.createdAt || batch.harvestDate)}
           </p>
         </div>
 
