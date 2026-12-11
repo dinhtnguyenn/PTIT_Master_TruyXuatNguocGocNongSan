@@ -1,347 +1,294 @@
 # HỆ THỐNG TRUY XUẤT NGUỒN GỐC NÔNG SẢN TRÊN NỀN TẢNG BLOCKCHAIN (AGRITRACE)
-**Hệ Thống Quản Lý & Minh Bạch Hóa Chuỗi Cung Ứng Nông Sản Dựa Trên Hợp Đồng Thông Minh Polygon & Kiến Trúc Lưu Trữ Lai**
+
+**Hệ Thống Quản Lý, Xác Thực & Truy Xuất Nguồn Gốc Chuỗi Cung Ứng Nông Sản Dựa Trên Smart Contract Polygon Amoy, Kiến Trúc Lưu Trữ Lai (Hybrid On-chain / Off-chain) & Kiểm Tra Toàn Vẹn IPFS CID**
 
 ---
 
 ## 📌 1. Giới thiệu Tổng quan & Giá trị Cốt lõi
 
-Hệ thống **AgriTrace** là giải pháp số hóa toàn diện quy trình quản lý, giám sát và truy xuất nguồn gốc nông sản theo chuỗi cung ứng khép kín từ nông trại đến bàn ăn. Hệ thống ứng dụng công nghệ **Blockchain (Polygon Amoy Testnet)** kết hợp kiến trúc **Lưu trữ Lai (Hybrid On-chain / Off-chain)** nhằm đạt được ba mục tiêu chiến lược:
+**AgriTrace** là giải pháp số hóa quy trình quản lý và truy xuất nguồn gốc nông sản theo chuỗi cung ứng tuyến tính khép kín 4 giai đoạn: **Sản xuất $\rightarrow$ Kiểm định $\rightarrow$ Vận chuyển $\rightarrow$ Phân phối**. Hệ thống kết hợp **Smart Contract (Polygon Amoy Testnet)**, **PostgreSQL (Prisma ORM)** và **định danh nội dung IPFS CIDv0** nhằm giải quyết triệt để bài toán minh bạch, hiệu năng và chi phí:
 
-1. **Tính Bất biến & Chống Gian lận (Data Integrity)**: Các mốc sự kiện quan trọng trong chuỗi cung ứng được băm chuẩn tắc (SHA-256) và ghi nhận trực tiếp vào Smart Contract. Dữ liệu khi đã lên chuỗi không thể bị chỉnh sửa hay làm giả bởi bất kỳ bên nào.
-2. **Minh bạch Phân quyền (Decentralized RBAC)**: Mỗi chủ thể tham gia (Sản xuất, Kiểm định, Vận chuyển, Phân phối) sở hữu một địa chỉ ví Web3 (MetaMask) độc lập, được Quản trị viên cấp quyền chính thức trên Smart Contract (`grantRole`).
-3. **Hiệu năng Cao & Tối ưu Chi phí (Cost & Performance Optimization)**:
-   - **Database Off-chain (PostgreSQL 16)**: Lưu trữ đầy đủ chi tiết nghiệp vụ biểu mẫu (thông tin giống cây trồng, nhật ký canh tác, số hiệu chứng chỉ an toàn, điều kiện nhiệt độ xe lạnh, ảnh nông sản...).
-   - **Smart Contract On-chain**: Chỉ lưu các mốc bằng chứng cốt lõi (`batchId`, `stage`, `dataHash`, `signer`, `timestamp`), giúp giảm thiểu tối đa phí gas giao dịch.
-   - **Cơ chế Đối soát Bất biến 1:1**: Khi người tiêu dùng quét Mã QR, ứng dụng tự động lấy dữ liệu từ cơ sở dữ liệu, băm lại theo thuật toán chuẩn và gọi RPC Smart Contract để đối chiếu 1:1, hiển thị chứng nhận tích xanh tức thì.
+1. **Tính Bất biến & Chống Gian lận (Data & Media Integrity)**:
+   - Toàn bộ dữ liệu nghiệp vụ của từng khâu được chuẩn hóa thành chuỗi JSON chuẩn tắc (`canonicalizeJson` sắp xếp key theo thứ tự bảng chữ cái) và băm bằng **SHA-256** (`bytes32`).
+   - Ảnh nông sản và ảnh giấy chứng nhận kiểm định được tính mã định danh **IPFS CIDv0 (`Qm...`)** theo chuẩn UnixFS DAG-PB (và tự động đồng bộ lên Pinata IPFS nếu cấu hình). Mã CID này được nhúng trực tiếp vào payload trước khi băm SHA-256 lên Blockchain.
+2. **Quy trình Blockchain-First 2 Pha (Atomic Consistency)**:
+   - Mọi thao tác ghi đều trải qua 2 bước: Backend kiểm tra quyền + tính `dataHash` (`POST /api/batches/prepare/...`) $\rightarrow$ Người dùng ký giao dịch trên MetaMask (`recordProduction`, `recordInspection`, `recordLogistics`, `recordDistribution`) $\rightarrow$ Chỉ khi Blockchain xác nhận thành công, Backend mới lưu dữ liệu kèm `txHash` vào PostgreSQL (`POST /api/batches/...`). Không bao giờ sinh dữ liệu rác trong CSDL nếu giao dịch thất bại hoặc bị hủy.
+3. **Đối soát Toàn vẹn 1:1 Tập trung & Chống Giả mạo Ảnh (`verifyBatch`)**:
+   - Khi người dùng hoặc đối tác chuỗi cung ứng quét Mã QR, Backend truy vấn song song PostgreSQL và Smart Contract (với cơ chế **Multi-RPC Fallback**), **đọc lại bytes thực tế của file ảnh** để tính lại IPFS CIDv0 (không tin tưởng giá trị lưu sẵn), tái lập `dataHash` và đối chiếu khớp 1:1 với bằng chứng on-chain (`dataHash`, `signer`, `currentStage`).
+4. **Phân quyền Phi tập trung (Decentralized RBAC)**:
+   - Smart Contract sử dụng chuẩn `AccessControl` của OpenZeppelin với 4 vai trò chuỗi cung ứng (`PRODUCER_ROLE`, `INSPECTOR_ROLE`, `LOGISTICS_ROLE`, `DISTRIBUTOR_ROLE`) và `DEFAULT_ADMIN_ROLE`.
 
 ---
 
-## 🌐 2. Thông tin Triển khai Thực tế (Production Live Deployment)
+## 🌐 2. Thông tin Triển khai Thực tế (Production Deployment)
 
-Hệ thống hiện đang vận hành ổn định trên máy chủ VPS độc lập với chứng chỉ bảo mật SSL tự động:
+Hệ thống được đóng gói Docker, triển khai trên **AWS EC2** thông qua **Nginx Reverse Proxy** với chứng chỉ bảo mật **SSL Let's Encrypt**:
 
-| Thành phần | Công nghệ / Nền tảng | Địa chỉ / URL Truy cập |
+| Thành phần | Công nghệ / Nền tảng | Địa chỉ / Tham số |
 | :--- | :--- | :--- |
-| **Tên miền Chính thức (HTTPS)** | Let's Encrypt SSL | [https://voting.io.vn/](https://voting.io.vn/) |
-| **Địa chỉ IP VPS** | Ubuntu Linux Server | `180.93.136.201` (Port 80/443) |
-| **Giao diện Người dùng (Frontend)** | Next.js 14 Standalone | [https://voting.io.vn/](https://voting.io.vn/) |
-| **Cổng Nhập liệu Chuỗi Cung ứng** | Supply Chain Portal | [https://voting.io.vn/portal](https://voting.io.vn/portal) |
-| **Trang Đăng ký Vai trò** | Wallet Onboarding & Testing | [https://voting.io.vn/register](https://voting.io.vn/register) |
-| **Trang Tra cứu Nguồn gốc** | Public Traceability | [https://voting.io.vn/trace](https://voting.io.vn/trace) |
-| **Trang Quản trị Hệ thống** | Admin Dashboard | [https://voting.io.vn/admin](https://voting.io.vn/admin) |
-| **Quản trị Toàn diện Cơ sở Dữ liệu** | Superadmin Dashboard | [https://voting.io.vn/superadmin](https://voting.io.vn/superadmin) |
-| **Backend API Engine** | NestJS Production | `https://voting.io.vn/api` |
-| **Tài liệu API Swagger** | OpenAPI Specification | `https://voting.io.vn/api/docs` |
-| **Kiểm tra Trạng thái (Healthcheck)** | Keep-alive Ping Endpoint | [https://voting.io.vn/ping](https://voting.io.vn/ping) |
-| **Smart Contract** | Solidity 0.8.24 (`SupplyChainProof`) | `0x68Af0988167fddD7Eb5CE70485EA41f3A4a582a6` |
-| **Mạng Blockchain** | Polygon Amoy Testnet | Chain ID: `80002` |
-| **Khám phá Khối (Block Explorer)** | PolygonScan Amoy | [Xem Hợp đồng Trên PolygonScan](https://amoy.polygonscan.com/address/0x68Af0988167fddD7Eb5CE70485EA41f3A4a582a6) |
-| **RPC Endpoint** | Polygon Amoy RPC | `https://polygon-amoy-bor-rpc.publicnode.com` |
+| **Tên miền Chính thức (HTTPS)** | Nginx + Let's Encrypt SSL | [https://voting.io.vn/](https://voting.io.vn/) |
+| **Trang chủ & Tra cứu Nhanh** | Next.js 14 App Router (Standalone) | [https://voting.io.vn/](https://voting.io.vn/) |
+| **Cổng Nhập liệu Chuỗi Cung ứng** | Supply Chain Portal (4 vai trò) | [https://voting.io.vn/portal](https://voting.io.vn/portal) |
+| **Trang Đăng ký Ví / Đổi Vai trò Test** | Wallet Onboarding | [https://voting.io.vn/register](https://voting.io.vn/register) |
+| **Trang Tra cứu Nguồn gốc Công khai** | Public Traceability & QR Verification | [https://voting.io.vn/trace](https://voting.io.vn/trace) |
+| **Trang Quản trị Phê duyệt Ví** | Admin Dashboard | [https://voting.io.vn/admin](https://voting.io.vn/admin) |
+| **Quản trị Toàn diện CSDL & Cấu hình** | Superadmin Dashboard | [https://voting.io.vn/superadmin](https://voting.io.vn/superadmin) |
+| **Backend API & Swagger Docs** | NestJS 10 + Prisma ORM | `https://voting.io.vn/api` / `https://voting.io.vn/api/docs` |
+| **Healthcheck Endpoint** | Keep-alive Ping | [https://voting.io.vn/ping](https://voting.io.vn/ping) |
+| **Smart Contract** | Solidity `^0.8.24` (`SupplyChainProof`) | `0x68Af0988167fddD7Eb5CE70485EA41f3A4a582a6` |
+| **Mạng Blockchain** | Polygon Amoy Testnet | Chain ID: `80002` (`0x13882`), Token: `POL` |
+| **Block Explorer** | PolygonScan Amoy | [Xem Contract trên PolygonScan](https://amoy.polygonscan.com/address/0x68Af0988167fddD7Eb5CE70485EA41f3A4a582a6) |
+| **Hệ thống RPC Fallback** | Multi-RPC Redundancy | `publicnode.com`, `drpc.org`, `rpc-amoy.polygon.technology` |
 
 ---
 
-## 🏗️ 3. Kiến Trúc Hạ Tầng & Quy trình CI/CD
+## 🏗️ 3. Kiến trúc Hệ thống & Quy trình CI/CD
 
-Toàn bộ giải pháp được container hóa bằng **Docker Compose** và vận hành thông qua cụm Nginx Reverse Proxy:
+### 3.1. Sơ đồ Kiến trúc Docker & Lưu trữ Lai
 
 ```
-[Internet User / Web Browser / Mobile Camera]
-                       │
-                       ▼ (HTTPS / Port 443)
-┌─────────────────────────────────────────────────────────────┐
-│                       agritrace-nginx                       │
-│             (Nginx Alpine Reverse Proxy + SSL)              │
-└──────────────┬──────────────────────────────┬───────────────┘
-               │ (Proxy Pass /)               │ (Proxy Pass /api & /uploads)
-               ▼                              ▼
-┌─────────────────────────────┐ ┌─────────────────────────────┐
-│     agritrace-frontend      │ │      agritrace-backend      │
-│  (Next.js 14 Standalone)    │ │     (NestJS API Server)     │
-└─────────────────────────────┘ └──────────────┬──────────────┘
-                                               │ (Prisma ORM)
-                                               ▼
-                                ┌─────────────────────────────┐
-                                │        agritrace-db         │
-                                │   (PostgreSQL 16 Alpine)    │
-                                └─────────────────────────────┘
+           [Người dùng / Trình duyệt / Camera Quét Mã QR]
+                                 │
+                                 ▼ (HTTPS :443 / HTTP :80)
+┌─────────────────────────────────────────────────────────────────────────┐
+│                            agritrace-nginx                              │
+│                (Nginx Alpine Reverse Proxy + Let's Encrypt)             │
+└───────────────────┬──────────────────────────────────┬──────────────────┘
+                    │ /                                │ /api, /uploads, /ping
+                    ▼                                  ▼
+┌───────────────────────────────────┐  ┌──────────────────────────────────┐
+│        agritrace-frontend         │  │        agritrace-backend         │
+│   (Next.js 14 + Ethers.js v6)     │  │     (NestJS 10 + Prisma ORM)     │
+└─────────────────┬─────────────────┘  └────────┬────────────────┬────────┘
+                  │                             │                │
+                  │ Ký giao dịch (MetaMask)     │ SQL            │ Đọc/Ghi File
+                  ▼                             ▼                ▼
+┌───────────────────────────────────┐  ┌────────────────┐  ┌──────────────┐
+│      Polygon Amoy Testnet         │  │ agritrace-db   │  │ ./uploads &  │
+│  Smart Contract SupplyChainProof  │  │ (PostgreSQL16) │  │ Pinata IPFS  │
+│  (dataHash, signer, stage, time)  │  └────────────────┘  └──────────────┘
+└───────────────────────────────────┘
 ```
 
-* **CI/CD Tự Động (GitHub Actions)**:
-  * Khi cập nhật code trên nhánh `main`, quy trình [.github/workflows/deploy.yml](.github/workflows/deploy.yml) tự động kích hoạt.
-  * Tự động kết nối SSH vào VPS qua khóa mã hóa, cập nhật mã nguồn và thực hiện build lại container.
-  * Hỗ trợ triển khai **Zero-Downtime**: Ứng dụng luôn sẵn sàng phục vụ, không làm gián đoạn người dùng khi cập nhật phiên bản mới.
+### 3.2. Quy trình CI/CD Tự động (GitHub Actions $\rightarrow$ GHCR $\rightarrow$ AWS EC2)
+
+1. Khi push code lên nhánh `main` (hoặc chạy thủ công `workflow_dispatch`), workflow [deploy.yml](.github/workflows/deploy.yml) được kích hoạt.
+2. **Job `build-and-push`**: Build Docker image `agritrace-backend` và `agritrace-frontend` (`linux/amd64`, tối ưu cache GHA) và đẩy lên **GitHub Container Registry (`ghcr.io`)** với tag `latest` và `${{ github.sha }}`.
+3. **Job `deploy-aws`**: Kết nối SSH tới **AWS EC2**, cập nhật mã nguồn, pull image mới từ GHCR và khởi chạy bằng [docker-compose.aws.yml](docker-compose.aws.yml) + [nginx.aws.conf](nginx/nginx.aws.conf) (hỗ trợ tùy chọn `--profile tunnel` bật Cloudflare Quick Tunnel).
+4. **Kiểm tra sức khỏe**: Tự động ping `http://localhost/ping` tối đa 25 lần (mỗi 3 giây) để xác nhận hệ thống vận hành ổn định, sau đó dọn image cũ (`docker image prune -f`).
+5. **Khởi tạo máy chủ EC2 mới**: Hỗ trợ script [setup-aws-ec2.sh](scripts/setup-aws-ec2.sh) tự động tạo **2GB Swap** (tránh OOM trên Free Tier 1GB RAM) và cài đặt Docker Engine + Compose Plugin.
 
 ---
 
-## 👥 4. Mô Hình Phân Quyền & Quản Lý Tài Khoản (RBAC)
-
-Hệ thống thiết lập phân định rõ ràng giữa các chủ thể chuỗi cung ứng và cấp độ quản trị:
+## 👥 4. Mô hình Phân quyền (RBAC) & Quản trị
 
 ### 4.1. Bốn Vai trò Chuỗi Cung ứng (Supply Chain Roles)
-1. **Đơn vị Sản xuất (`PRODUCER`)**: Khởi tạo lô nông sản, ghi nhận thông tin canh tác, giống, vật tư, ngày thu hoạch, ảnh chụp sản phẩm và sinh Mã QR.
-2. **Đơn vị Kiểm định (`INSPECTOR`)**: Quét Mã QR lô hàng để tiếp nhận, đánh giá chất lượng (dư lượng thuốc BVTV, vi sinh), nhập số hiệu giấy chứng nhận an toàn thực phẩm thực tế và ảnh scan chứng chỉ.
-3. **Đơn vị Vận chuyển (`LOGISTICS`)**: Quét Mã QR lô hàng để nhận kiện, ghi nhận nhật trình vận chuyển (điểm đi, điểm đến, thời gian) và điều kiện bảo quản xe lạnh (nhiệt độ, độ ẩm).
-4. **Đơn vị Phân phối (`DISTRIBUTOR`)**: Quét Mã QR để tiếp nhận hàng tại quầy kệ siêu thị/điểm bán lẻ, xác nhận số lượng/trọng lượng thực nhận, hoàn tất vòng đời chuỗi cung ứng.
 
-### 4.2. Hai Cấp độ Quản trị (Administration)
-1. **Quản trị Hệ thống (`/admin`)**:
-   - Dành cho ví Admin duyệt danh sách hồ sơ người dùng chờ cấp quyền (`PENDING` $\rightarrow$ `APPROVED`).
-   - Tự động gọi hàm `grantRole` trên Smart Contract Polygon Amoy để cấp quyền on-chain chính thức.
-2. **Quản trị Toàn diện Cơ sở Dữ liệu (`/superadmin`)**:
-   - Đăng nhập an toàn bằng Secret Key quản trị hoặc kết nối trực tiếp ví Admin.
-   - Thống kê thời gian thực toàn bộ người dùng, lô hàng và cấu hình động.
-   - Hỗ trợ thao tác CRUD dữ liệu toàn diện (chỉnh sửa trực tiếp thông tin lô hàng, trạng thái, người dùng).
-   - Quản lý tham số cấu hình động (`SystemConfig`): cập nhật địa chỉ hợp đồng, URL RPC, Explorer...
-   - Tính năng **Xóa / Làm sạch CSDL (Clean Database)** nhanh chóng phục vụ kiểm thử hệ thống.
+CSDL (`UserAccount`) hỗ trợ gán một hoặc nhiều vai trò chuỗi cung ứng (`role` chính và mảng `roles[]`), chỉ lưu 4 vai trò nghiệp vụ:
 
-### 4.3. Cơ chế Ví Admin Gán Cứng (Hardcoded Admin Wallets)
-Hệ thống thiết lập sẵn 2 địa chỉ ví Quản trị viên tối cao:
+1. **Đơn vị Sản xuất (`PRODUCER`)**: Khởi tạo lô hàng (`BATCH-YYYY-XXXX`), ghi nhận giống, vật tư, địa điểm, ngày canh tác/thu hoạch, upload ảnh nông sản (tính IPFS CID) và sinh Mã QR.
+2. **Đơn vị Kiểm định (`INSPECTOR`)**: Quét Mã QR lô hàng hợp lệ ở giai đoạn `CREATED`, nhập kết quả, chỉ tiêu, số/loại chứng nhận, cơ quan cấp, ngày cấp/hết hạn và upload ảnh scan chứng nhận (tính IPFS CID).
+3. **Đơn vị Vận chuyển (`LOGISTICS`)**: Quét Mã QR lô hàng ở giai đoạn `INSPECTED`, chọn loại chủ thể (`Tổ chức` — bắt buộc mã vận chuyển, hoặc `Cá nhân` — không áp dụng mã vận chuyển), ghi nhận lộ trình, thời gian khởi hành/hoàn tất, nhiệt độ (`°C`), độ ẩm (`%`).
+4. **Đơn vị Phân phối (`DISTRIBUTOR`)**: Quét Mã QR lô hàng ở giai đoạn `IN_TRANSIT`, ghi nhận đơn vị tiếp nhận, loại chủ thể (`Tổ chức` / `Cá nhân`), thời gian, số lượng và trọng lượng thực nhận để hoàn tất vòng đời (`DELIVERED`).
+
+### 4.2. Hai Cấp độ Quản trị & Ví Admin Gán Cứng
+
+Hệ thống quy định sẵn **2 địa chỉ ví Quản trị viên (`ADMIN`)** trong [admin.constants.ts](backend/src/admin.constants.ts) và [constants.ts](frontend/src/lib/constants.ts):
 * `0xd308d759F0986aADe715d8B2bf18d58c1680b9CC`
 * `0x33F34938981588Df03c8eB291C6abe75612eA49a`
 
-**Đặc quyền của ví Admin:**
-- Tự động kích hoạt trạng thái `APPROVED` vĩnh viễn, không bao giờ rơi vào danh sách chờ duyệt.
-- Tuyệt đối không lưu các trường dữ liệu cá nhân (`phoneNumber`, `email`) trong cơ sở dữ liệu.
-- Được định danh trực quan trên Navbar với huy hiệu tím kèm biểu tượng khiên bảo mật (`ShieldCheck`).
-- Khi truy cập trang **Đăng ký Vai trò (`/register`)**, giao diện tự động chuyển sang chế độ **"Thiết Lập Vai Trò Thử Nghiệm"**, cho phép Admin lựa chọn và đồng bộ tức thì vai trò muốn test (Sản xuất, Kiểm định, Vận chuyển, Phân phối) trực tiếp lên Blockchain mà không cần gửi hồ sơ.
+**Đặc quyền & Cơ chế hoạt động:**
+- Khi khởi động (`AccountsService.onModuleInit`), Backend tự động loại bỏ các bản ghi có vai trò `ADMIN` khỏi bảng `UserAccount` và đảm bảo 2 ví Admin luôn ở trạng thái `APPROVED` (không lưu SĐT, Email, Địa chỉ).
+- **Trang Quản trị (`/admin`)**: Chỉ hiển thị trên Navbar và cho phép truy cập với 2 ví Admin. Hỗ trợ duyệt hồ sơ (`PENDING` $\rightarrow$ `APPROVED` kèm gọi hàm `grantRole` trên Smart Contract), từ chối (`REJECTED`) và xem thống kê tài khoản/lô hàng.
+- **Chế độ Đổi Vai trò Thử nghiệm (`/register`)**: Khi ví Admin truy cập `/register`, giao diện tự động chuyển sang *"Thiết Lập Vai Trò Thử Nghiệm"*, kiểm tra `hasRole` trên Smart Contract (chỉ yêu cầu ký `grantRole` nếu chưa có quyền) và đồng bộ qua `PATCH /api/accounts/:id/roles`.
+- **Trang Superadmin (`/superadmin`)**: Xác thực qua Header `x-wallet-address` (ví Admin) hoặc `x-superadmin-key` (giá trị `SUPERADMIN_KEY` trong bảng `SystemConfig`, mặc định `agritrace_root_2026`). Cung cấp CRUD toàn diện cho `UserAccount`, `Batch`, `SystemConfig` và công cụ dọn sạch dữ liệu kiểm thử (`POST /api/superadmin/clean-database`).
 
 ---
 
-## 🔄 5. Hướng Dẫn Quy Trình Vận Hành 5 Bước Chuẩn
+## 🔄 5. Luồng Xử lý Kỹ thuật Chi tiết
 
-Chuỗi cung ứng vận hành theo thứ tự tuyến tính nghiêm ngặt:
-$$\text{Khởi tạo (Producer)} \longrightarrow \text{Kiểm định (Inspector)} \longrightarrow \text{Vận chuyển (Logistics)} \longrightarrow \text{Phân phối (Distributor)} \longrightarrow \text{Tra cứu (End User)}$$
+### 5.1. Quy trình Upload Ảnh & Định danh IPFS CIDv0
 
----
+1. Khi người dùng chọn ảnh sản phẩm hoặc giấy chứng nhận trên `/portal`, Frontend gửi multipart form tới `POST /api/upload` (tối đa `10MB`, hỗ trợ `JPG`, `PNG`, `WebP`, `PDF`).
+2. Backend lưu file tại `./uploads/` và tính **IPFS CIDv0 (`Qm...`)** bằng thuật toán nội bộ (`computeIpfsCidV0` trong [ipfs.util.ts](backend/src/upload/ipfs.util.ts)): đóng gói Protobuf UnixFS (`File`) + DAG-PB $\rightarrow$ SHA-256 $\rightarrow$ Multihash (`0x12 0x20`) $\rightarrow$ Base58btc.
+3. Nếu biến môi trường `PINATA_JWT` (hoặc cặp `PINATA_API_KEY` + `PINATA_SECRET_API_KEY`) được cấu hình, Backend đồng bộ file lên Pinata IPFS và trả về `gatewayUrl` + `cid`.
 
-### BƯỚC 0: ĐĂNG KÝ VÍ & PHÊ DUYỆT (ONBOARDING)
+### 5.2. Quy trình Ghi Dữ liệu Blockchain-First 2 Pha
 
-#### Đối với đơn vị thành viên mới:
-1. Cài đặt tiện ích **MetaMask** trên trình duyệt, kết nối mạng **Polygon Amoy Testnet** (Chain ID: `80002`).
-2. Truy cập [https://voting.io.vn/register](https://voting.io.vn/register) và bấm **"Kết nối MetaMask"**.
-3. Chọn vai trò đăng ký (`Đơn vị Sản xuất`, `Đơn vị Kiểm định`, `Đơn vị Vận chuyển`, hoặc `Đơn vị Phân phối`).
-4. Nhập Số điện thoại và Email liên hệ $\rightarrow$ Nhấn **"Gửi Hồ Sơ Đăng Ký"**.
-5. Hồ sơ sẽ ở trạng thái **Chờ duyệt (`PENDING`)**.
+Áp dụng đồng nhất cho cả 4 bước (`recordProduction`, `recordInspection`, `recordLogistics`, `recordDistribution`):
+1. **Pha 1 — Prepare (`POST /api/batches/prepare/<role>`)**:
+   - Kiểm tra ví đã `APPROVED` với đúng vai trò chưa và trạng thái lô hàng trong DB có hợp lệ không.
+   - Với ảnh đính kèm, gọi `UploadService.getCidFromImageUrl` lấy CID thực tế.
+   - Tạo object payload chuẩn, sắp xếp key đệ quy theo alphabet (`canonicalizeJson`) và băm SHA-256 (`ethers.sha256(ethers.toUtf8Bytes(...))`) để trả về `dataHash` (`bytes32`). **Chưa ghi DB.**
+2. **Pha 2 — Ký On-chain (`sendContractTx` trong [web3.ts](frontend/src/lib/web3.ts))**:
+   - Đảm bảo MetaMask đang ở mạng Polygon Amoy (`0x13882`), tự động gọi `wallet_addEthereumChain` nếu chưa có.
+   - Ước lượng `gasLimit` qua RPC đọc ổn định kèm dự phòng **+25%**.
+   - Áp dụng cấu hình phí tối thiểu cho Polygon Amoy (`maxPriorityFeePerGas` $\ge$ `35 Gwei`, `maxFeePerGas` $\ge$ `100 Gwei`) để tránh lỗi validator từ chối giao dịch.
+   - Gọi `eth_blockNumber` làm ấm kết nối MetaMask, gửi giao dịch và chờ xác nhận block qua RPC ổn định (`waitForTransaction`). Nếu gặp lỗi `-32603`, giao diện cung cấp nút **"Tự động đổi RPC Polygon Amoy (1-Click)"**.
+3. **Pha 3 — Lưu Off-chain (`POST /api/batches/<role>`)**:
+   - Sau khi giao dịch thành công trên chuỗi, Frontend gửi lại toàn bộ payload kèm `txHash` để Backend lưu vào bảng `Batch` và cập nhật `stage`.
 
-#### Đối với Quản trị viên:
-1. Đăng nhập bằng ví Admin, truy cập [https://voting.io.vn/admin](https://voting.io.vn/admin).
-2. Tại danh sách hồ sơ chờ duyệt, bấm nút **"Duyệt"**.
-3. MetaMask hiển thị xác nhận giao dịch cấp quyền on-chain `grantRole` với mức phí gas tối ưu (`maxPriorityFeePerGas: 30 Gwei`).
-4. Giao dịch thành công $\rightarrow$ Ví người dùng được chuyển trạng thái sang **Đã duyệt (`APPROVED`)** và có thể đăng nhập nhập liệu ngay.
+### 5.3. Quy trình Đối soát Bất biến 1:1 (`GET /api/batches/:batchId/verify`)
 
----
-
-### BƯỚC 1: ĐƠN VỊ SẢN XUẤT - KHỞI TẠO LÔ NÔNG SẢN
-
-1. Kết nối ví Producer đã duyệt tại [https://voting.io.vn/portal](https://voting.io.vn/portal).
-2. Hệ thống tự động mở biểu mẫu **"Thông tin cung cấp bởi Đơn vị Sản xuất"**.
-3. Điền thông tin lô hàng:
-   - **Thông tin định danh:** Mã lô (tự động gợi ý `BATCH-YYYY-XXXX`), Tên sản phẩm, Loại nông sản, Số lượng, Trọng lượng (kg).
-   - **Thông tin canh tác:** Nguồn gốc giống, Vật tư nông nghiệp (phân bón, thuốc sinh học), Địa điểm sản xuất, Ngày gieo trồng, Ngày thu hoạch.
-   - **Hình ảnh:** Tải ảnh chụp thực tế nông sản lên hệ thống.
-4. Bấm **"Lưu & Ký Blockchain (Khởi tạo Lô hàng)"**:
-   - Hệ thống tính mã băm SHA-256 dữ liệu và kích hoạt popup MetaMask để ký giao dịch `recordProduction`.
-   - Sau khi giao dịch được xác nhận trên Polygon, lô hàng chuyển sang giai đoạn **`1. Đã sản xuất`**.
-   - Hộp thoại hiển thị **Mã QR** hiện ra: Hỗ trợ người dùng xem trước, bấm **"Tải ảnh Mã QR về máy"** (file `ma-qr-[batchId].png`) hoặc bấm **"Sao chép Mã Lô"**.
-
----
-
-### BƯỚC 2: ĐƠN VỊ KIỂM ĐỊNH - ĐÁNH GIÁ CHẤT LƯỢNG
-
-1. Kết nối ví Inspector tại [https://voting.io.vn/portal](https://voting.io.vn/portal).
-2. Bấm nút **"Quét mã QR"** (mở Camera trực tiếp hoặc tải file ảnh chứa Mã QR lô hàng).
-3. Hệ thống tự động kiểm tra trên Blockchain:
-   - Nếu lô hàng hợp lệ và đang ở giai đoạn `1. Đã sản xuất`, hệ thống xác nhận và mở khóa biểu mẫu **"Thông tin cung cấp bởi Đơn vị Kiểm định"**.
-   - Nếu lô hàng chưa sản xuất hoặc đã kiểm định trước đó, hệ thống sẽ chặn và hiển thị sơ đồ quy trình trực quan (các khâu đã xong được tô xám, khâu cần làm hiện tại được tô xanh).
-4. Điền thông tin kiểm định:
-   - Kết quả kiểm định, Chỉ tiêu đánh giá (dư lượng thuốc BVTV, kim loại nặng, vi sinh...).
-   - **Mã chứng nhận:** Nhập trực tiếp số hiệu trên giấy chứng nhận thực tế (ví dụ: `CERT-2026-089`, `VG-HN-12345`).
-   - Loại chứng nhận (VietGAP, GlobalGAP, Hữu cơ...), Cơ quan cấp, Ngày cấp, Ngày hết hạn.
-   - Tải file ảnh scan giấy chứng nhận an toàn thực phẩm.
-5. Bấm **"Lưu & Ký Blockchain (Xác nhận Kiểm định)"** $\rightarrow$ Ký giao dịch `recordInspection` $\rightarrow$ Lô hàng chuyển sang giai đoạn **`2. Đã kiểm định`**.
+Khi người tiêu dùng mở `/trace/[batchId]`, bấm xem chi tiết ở Trang chủ, hoặc đối tác quét Mã QR trên `/portal` (truyền thêm `?targetRole=...`):
+1. **Truy vấn song song**: Backend đọc bản ghi `Batch` từ PostgreSQL và gọi `exists` + `getBatchProof` từ Smart Contract `SupplyChainProof` (thử lần lượt qua danh sách RPC dự phòng, timeout 6 giây/node).
+2. **Kiểm tra khớp giai đoạn**: So sánh `dbBatch.stage` với `currentStage` (`0..3`) trên Smart Contract.
+3. **Kiểm tra toàn vẹn nội dung file ảnh**: Gọi `UploadService.getCidFromImageUrl` đọc lại bytes thực tế của `productImageUrl` (và `certImageUrl` nếu `stage >= 1`) để tính lại IPFS CIDv0. Nếu ảnh bị xóa hoặc bị thay thế bằng ảnh khác, quá trình xác thực dừng lại và báo lỗi ngay lập tức.
+4. **Tái lập & So khớp `dataHash` + `signer` từng giai đoạn**:
+   - Tái tạo payload cho mọi giai đoạn đã hoàn tất (hỗ trợ biến thể định dạng ngày/giờ UTC, Local và GMT+7 qua `getDateCandidates` và `getDateTimeCandidates`).
+   - Xác minh đồng thời 4 điều kiện cho mỗi khâu (`isStageIntegrityValid`):
+     - `onChainHash` khác `ZeroHash`
+     - `dbDataHash === onChainHash`
+     - `dbWallet === onChainSigner`
+     - `computeSha256(candidatePayload) === onChainHash`
+5. **Kiểm tra trình tự quy trình (khi có `targetRole`)**:
+   - `INSPECTOR` chỉ được tiếp nhận khi `stageNum === 0` (`CREATED`).
+   - `LOGISTICS` chỉ được tiếp nhận khi `stageNum === 1` (`INSPECTED`).
+   - `DISTRIBUTOR` chỉ được tiếp nhận khi `stageNum === 2` (`IN_TRANSIT`).
+   - Nếu sai thứ tự, trả về thông báo chi tiết kèm `currentStage` để Frontend hiển thị thanh tiến trình trực quan.
+6. **Tối ưu chuyển trang (`sessionStorage` Handoff)**: Khi xác thực thành công từ Trang chủ hoặc `/trace`, kết quả được lưu tạm trong `sessionStorage` (TTL 15 giây) để trang `/trace/[batchId]` hiển thị ngay không phải gọi lại RPC.
 
 ---
 
-### BƯỚC 3: ĐƠN VỊ VẬN CHUYỂN - GHI NHẬN HÀNH TRÌNH BẢO QUẢN
+## 💻 6. API Endpoints Chính
 
-1. Kết nối ví Logistics tại [https://voting.io.vn/portal](https://voting.io.vn/portal).
-2. Bấm **"Quét mã QR"** của lô hàng cần tiếp nhận vận chuyển.
-3. Hệ thống đối soát trên Blockchain: Lô hàng bắt buộc phải hoàn thành kiểm định (`2. Đã kiểm định`) thì mới mở khóa biểu mẫu **"Thông tin cung cấp bởi Đơn vị Vận chuyển"**.
-4. Điền thông tin logistics:
-   - Tên đơn vị vận chuyển, Thông tin liên hệ, Loại hình vận chuyển.
-   - Mã vận đơn, Điểm xuất phát (Điểm đi), Điểm giao nhận (Điểm đến).
-   - Thời gian khởi hành, Thời gian hoàn tất dự kiến.
-   - **Điều kiện bảo quản:** Nhiệt độ thùng xe lạnh (°C), Độ ẩm không khí (%).
-5. Bấm **"Lưu & Ký Blockchain (Xác nhận Vận chuyển)"** $\rightarrow$ Ký giao dịch `recordLogistics` $\rightarrow$ Lô hàng chuyển sang giai đoạn **`3. Đang vận chuyển`**.
-
----
-
-### BƯỚC 4: ĐƠN VỊ PHÂN PHỐI - TIẾP NHẬN HÀNG HÓA TẠI ĐIỂM BÁN
-
-1. Kết nối ví Distributor tại [https://voting.io.vn/portal](https://voting.io.vn/portal).
-2. Bấm **"Quét mã QR"** của kiện hàng khi hàng về đến kho / siêu thị.
-3. Hệ thống đối soát trên Blockchain: Đảm bảo lô hàng đã qua khâu vận chuyển (`3. Đang vận chuyển`) trước khi mở biểu mẫu **"Thông tin cung cấp bởi Đơn vị Phân phối"**.
-4. Điền thông tin tiếp nhận:
-   - Tên đơn vị phân phối / Siêu thị, Thông tin liên hệ, Địa chỉ phân phối.
-   - Thời gian tiếp nhận thực tế, Số lượng thực nhận, Trọng lượng thực nhận (kg).
-   - Đánh giá chất lượng bao bì khi nhận hàng.
-5. Bấm **"Lưu & Ký Blockchain (Tiếp nhận Phân phối)"** $\rightarrow$ Ký giao dịch `recordDistribution` $\rightarrow$ Lô hàng chuyển sang giai đoạn **`4. Đã phân phối`** (kết thúc trọn vẹn chuỗi cung ứng).
+| Nhóm | Method & Path | Mô tả |
+| :--- | :--- | :--- |
+| **Hệ thống** | `GET /ping`, `GET /api/ping` | Kiểm tra trạng thái sống & uptime của server |
+| **Cấu hình** | `GET /api/config` | Lấy cấu hình công khai (`CONTRACT_ADDRESS`, `RPC_URL`, `CHAIN_ID`, `EXPLORER_URL`...) |
+| **Upload & IPFS** | `POST /api/upload` | Tải file (ảnh/PDF $\le 10$MB), tính IPFS CIDv0 & pin Pinata (nếu cấu hình) |
+| | `GET /api/upload/cid?url=...` | Tính lại IPFS CIDv0 từ file nội bộ hoặc URL từ xa |
+| **Tài khoản** | `POST /api/accounts/register` | Đăng ký hồ sơ ví tham gia chuỗi cung ứng |
+| | `GET /api/accounts/me/:walletAddress` | Lấy thông tin tài khoản, danh sách `roles` và cờ `isAdmin` |
+| | `GET /api/accounts`, `GET /api/accounts/stats` | Danh sách tài khoản (lọc theo `status`, `role`) & thống kê |
+| | `PATCH /api/accounts/:id/status` | Cập nhật trạng thái duyệt (`APPROVED`/`REJECTED`) và `txHashGrantRole` |
+| | `PATCH /api/accounts/:id/roles` | Cập nhật danh sách vai trò chuỗi cung ứng |
+| **Lô hàng** | `POST /api/batches/prepare/:stage` | Kiểm tra quyền & tính `dataHash` trước khi ký (`producer`/`inspector`/`logistics`/`distributor`) |
+| | `POST /api/batches/:stage` | Lưu dữ liệu lô hàng & `txHash` sau khi giao dịch on-chain thành công |
+| | `GET /api/batches`, `GET /api/batches/stats` | Danh sách lô hàng & thống kê theo giai đoạn |
+| | `GET /api/batches/:batchId/verify` | Đối soát toàn vẹn 1:1 giữa PostgreSQL, file ảnh (IPFS CID) và Smart Contract |
+| **Superadmin** | `POST /api/superadmin/auth` | Xác thực bằng ví Admin hoặc `SUPERADMIN_KEY` |
+| | `GET/POST/PUT/DELETE /api/superadmin/users\|batches\|configs` | Quản trị CRUD toàn bộ dữ liệu hệ thống |
+| | `POST /api/superadmin/clean-database` | Xóa sạch bảng `Batch` và `UserAccount` phục vụ kiểm thử |
 
 ---
 
-### BƯỚC 5: NGƯỜI TIÊU DÙNG - QUÉT MÃ QR & TRA CỨU BẤT BIẾN
+## 🛠️ 7. Hướng dẫn Cài đặt & Chạy Thử Nghiệm
 
-1. **Không yêu cầu ví Web3, không cần đăng nhập tài khoản**:
-   - Người tiêu dùng chỉ cần dùng camera điện thoại quét Mã QR trên bao bì sản phẩm hoặc truy cập trực tiếp [https://voting.io.vn/trace](https://voting.io.vn/trace) và nhập mã lô hàng.
-2. **Hiển thị Toàn bộ Lịch sử Chuỗi Cung ứng**:
-   - Chi tiết nguồn gốc xuất xứ, giống cây, địa điểm trồng trọt.
-   - Giấy chứng nhận an toàn thực phẩm, ảnh scan kết quả kiểm định.
-   - Toàn bộ hành trình xe lạnh, biểu đồ nhiệt độ bảo quản trong suốt quá trình di chuyển.
-   - Thời gian và địa điểm bày bán tại siêu thị.
-3. **Đối chiếu Tính Toàn Vẹn Tự Động (Tamper-proof Verification)**:
-   - Trình duyệt tự động lấy dữ liệu từ cơ sở dữ liệu, tính toán mã băm SHA-256 theo đúng thứ tự chuẩn tắc, sau đó gửi yêu cầu truy vấn trực tiếp đến Smart Contract trên Polygon Amoy.
-   - Nếu mã băm khớp 100%: Hiển thị chứng nhận tích xanh **"Dữ liệu được xác thực toàn vẹn trên Blockchain Polygon"** kèm liên kết trực tiếp đến mã giao dịch trên PolygonScan.
-   - Nếu dữ liệu bị can thiệp sai lệch: Hệ thống lập tức cảnh báo phát hiện dữ liệu không đồng nhất.
-
----
-
-## 🎨 6. Điểm Nổi Bật Về Giao Diện & Trải Nghiệm Người Dùng (UX/UI Highlights)
-
-* **Chuẩn hóa Thuật ngữ Thân thiện:**
-  - Đồng bộ sử dụng cụm từ chuẩn **"Mã QR"** trên toàn bộ hệ thống giao diện, bỏ các từ ghép gây nhầm lẫn.
-  - Thay thế cách gọi "Bảng 1, Bảng 2, Bảng 3, Bảng 4" bằng các tiêu đề nghiệp vụ rõ ràng: *"Thông tin cung cấp bởi Đơn vị Sản xuất/Kiểm định/Vận chuyển/Phân phối"*.
-  - Nhãn giai đoạn súc tích, lược bỏ hậu tố tiếng Anh không cần thiết: `1. Đã sản xuất`, `2. Đã kiểm định`, `3. Đang vận chuyển`, `4. Đã phân phối`.
-* **Thanh Tiến Trình Trực Quan Thông Minh (Visual Process Flow):**
-  - Khi quét mã lô hàng chưa đến lượt, hệ thống hiển thị thanh sơ đồ quy trình trực quan:
-    - **Màu xám:** Các giai đoạn đã hoàn thành trên Blockchain.
-    - **Màu xanh:** Nổi bật rõ giai đoạn cần làm tiếp theo hiện tại.
-    - **Màu trắng:** Các khâu tiếp theo chưa tới lượt.
-* **Hệ thống Modal Độc Lập Chuẩn React Portal:**
-  - Tất cả các hộp thoại (Mã QR lô hàng, Camera Quét QR, Hộp thoại xác nhận, Quản trị) sử dụng `createPortal` mount trực tiếp vào `document.body`.
-  - Thiết lập thuộc tính `!m-0 fixed inset-0 top-0 left-0 right-0 bottom-0 w-screen h-screen z-[9999]`, cam kết lớp phủ mờ (backdrop overlay) phủ kín 100% viewport, không bị khoảng hở mép trên.
-  - Tự động khóa cuộn trang (`body overflow: hidden`) khi mở modal, chống xê dịch giao diện.
-* **Định danh Ví & Quản trị Tinh tế:**
-  - Thanh Navbar hiển thị riêng biệt nhãn vai trò được duyệt và hộp địa chỉ ví.
-  - Ví Admin có viền tím nổi bật kèm biểu tượng khiên bảo mật, phân biệt rõ ràng với ví thành viên thông thường.
-* **Hệ thống Font Chữ & Thiết Kế Hiện Đại:**
-  - Bộ font tiếng Việt chuẩn: `Be Vietnam Pro` cho tiêu đề và nội dung chính, kết hợp `JetBrains Mono` cho các mã băm, địa chỉ ví, mã lô hàng.
-
----
-
-## 💻 7. Hướng Dẫn Cài Đặt & Chạy Thử Nghiệm
-
-### 7.1. Chạy Toàn bộ Hệ thống bằng Docker Compose (Khuyên dùng)
+### 7.1. Chạy Toàn bộ bằng Docker Compose (Local / VPS)
 
 ```bash
-# 1. Clone mã nguồn dự án
+# 1. Clone mã nguồn
 git clone https://github.com/dinhtnguyenn/PTIT_Master_TruyXuatNguocGocNongSan.git
 cd PTIT_Master_TruyXuatNguocGocNongSan
 
-# 2. Khởi chạy toàn bộ hệ thống (PostgreSQL, Backend, Frontend, Nginx)
+# 2. Build và khởi chạy toàn bộ container (PostgreSQL, Backend, Frontend, Nginx)
 docker compose up --build -d
 
 # 3. Kiểm tra trạng thái các container
 docker compose ps
 ```
 
-* **Frontend Web:** `http://localhost:3000` (hoặc cổng cấu hình Nginx `http://localhost`)
-* **Backend API:** `http://localhost:4000/api`
-* **Swagger API Docs:** `http://localhost:4000/api/docs`
+- **Nginx Gateway:** `http://localhost` (hoặc HTTPS nếu đã cấu hình chứng chỉ)
+- **Frontend Direct:** `http://localhost:3000`
+- **Backend API & Swagger:** `http://localhost:4000/api` và `http://localhost:4000/api/docs`
 
----
+*(Trên môi trường AWS EC2 dùng image build sẵn từ GHCR, sử dụng `docker compose -f docker-compose.aws.yml up -d`.)*
 
 ### 7.2. Chạy Thủ công Từng Thành phần (Development Mode)
 
-#### Yêu cầu môi trường:
-* Node.js $\ge$ 18.x
-* PostgreSQL 16
-* Trình duyệt hỗ trợ tiện ích MetaMask
+Yêu cầu: **Node.js $\ge$ 20.x** (tương thích Docker image `node:20-alpine`), **PostgreSQL 16**, tiện ích **MetaMask**.
 
-#### Bước 1: Khởi động Cơ sở Dữ liệu & Backend
+#### Bước 1: Cơ sở dữ liệu & Backend
 ```bash
 cd backend
 npm install
 
-# Thiết lập file cấu hình môi trường (.env)
-cp .env.example .env
-
-# Chạy migrate Prisma schema
+# Cấu hình biến môi trường DATABASE_URL, PORT, RPC_URL, CONTRACT_ADDRESS (và PINATA_JWT nếu có)
+# Đồng bộ schema PostgreSQL
+npx prisma generate
 npx prisma db push
 
-# Chạy server Backend ở chế độ phát triển
+# (Tùy chọn) Nạp dữ liệu mẫu BATCH-2024-HOALOC-001
+npx ts-node prisma/seed.ts
+
+# Khởi chạy Backend (port 4000)
 npm run start:dev
 ```
 
-#### Bước 2: Khởi động Frontend
+#### Bước 2: Frontend
 ```bash
 cd ../frontend
 npm install
 
-# Thiết lập file cấu hình môi trường (.env.local)
-cp .env.example .env.local
-
-# Chạy máy chủ Next.js dev server
+# Khởi chạy Next.js dev server (port 3000)
 npm run dev
 ```
 
-#### Bước 3: Biên dịch Smart Contract (Nếu muốn redeploy)
+#### Bước 3: Smart Contract (Biên dịch, Test & Deploy)
 ```bash
 cd ../contracts
 npm install
 
-# Biên dịch hợp đồng thông minh
+# Biên dịch Smart Contract
 npx hardhat compile
 
-# Deploy lên mạng Polygon Amoy Testnet
-npx hardhat run scripts/deploy.js --network amoy
+# Chạy unit test (Hardhat local network)
+npx hardhat test
+
+# Deploy lên mạng Polygon Amoy Testnet (cần AMOY_RPC_URL và PRIVATE_KEY trong .env)
+npx hardhat run scripts/deploy.js --network polygonAmoy
 ```
+*(Script `deploy.js` tự động cấp `DEFAULT_ADMIN_ROLE` cho ví Admin chính và xuất ABI + địa chỉ contract ra `shared/contract-deployment.json` cùng `frontend/src/lib/contract-deployment.json`.)*
 
 ---
 
-## 📂 8. Cấu Trúc Thư Mục Dự Án
+## 📂 8. Cấu trúc Thư mục Dự án
 
 ```
 PTIT_Master_TruyXuatNguocGocNongSan/
-├── .github/
-│   └── workflows/
-│       └── deploy.yml            # CI/CD tự động deploy lên VPS qua GitHub Actions
-├── backend/                      # Mã nguồn NestJS RESTful API
+├── .github/workflows/
+│   └── deploy.yml                  # CI/CD: Build & Push GHCR -> Deploy AWS EC2 qua SSH
+├── backend/                        # NestJS 10 REST API + Prisma ORM
+│   ├── prisma/
+│   │   ├── schema.prisma           # Định nghĩa 3 bảng: UserAccount, Batch, SystemConfig
+│   │   └── seed.ts                 # Dữ liệu mẫu (4 tài khoản & lô BATCH-2024-HOALOC-001)
 │   ├── src/
-│   │   ├── accounts/             # Quản lý tài khoản ví, xét duyệt hồ sơ & RBAC
-│   │   ├── batches/              # Quản lý lô nông sản, băm dữ liệu & đối soát on-chain
-│   │   ├── config/               # Cấu hình tham số hệ thống động (SystemConfig)
-│   │   ├── superadmin/           # Dashboard toàn diện & dọn dẹp cơ sở dữ liệu
-│   │   ├── prisma/               # Schema định nghĩa CSDL PostgreSQL
-│   │   └── main.ts               # Điểm khởi chạy NestJS engine
+│   │   ├── accounts/               # Đăng ký, duyệt ví, quản lý đa vai trò & Admin cứng
+│   │   ├── batches/                # Prepare (tính SHA-256), Record, Verify 1:1 on-chain
+│   │   ├── config/                 # Cấu hình động SystemConfig & seed mặc định
+│   │   ├── superadmin/             # API quản trị toàn diện CRUD & clean-database
+│   │   ├── upload/                 # Multer upload, tính IPFS CIDv0 & đồng bộ Pinata
+│   │   ├── admin.constants.ts      # Danh sách 2 ví Admin gán cứng
+│   │   ├── hash.util.ts            # canonicalizeJson & computeSha256
+│   │   └── main.ts                 # Bootstrap NestJS, ValidationPipe & Swagger (/api/docs)
 │   └── Dockerfile
-├── frontend/                     # Mã nguồn Next.js 14 App Router
+├── frontend/                       # Next.js 14 App Router + Tailwind CSS + Ethers.js v6
 │   ├── src/
 │   │   ├── app/
-│   │   │   ├── page.tsx          # Trang chủ giới thiệu & cổng tra cứu nhanh
-│   │   │   ├── portal/           # Cổng nhập liệu chuỗi cung ứng (4 vai trò)
-│   │   │   ├── trace/            # Tra cứu nguồn gốc & đối soát tính toàn vẹn 1:1
-│   │   │   ├── register/         # Đăng ký hồ sơ & Chế độ đổi vai trò test của Admin
-│   │   │   ├── admin/            # Quản trị viên phê duyệt hồ sơ & cấp quyền on-chain
-│   │   │   └── superadmin/       # Quản trị cơ sở dữ liệu toàn diện
-│   │   ├── components/           # Navbar, QrScannerModal, ToastProvider...
-│   │   └── lib/                  # Web3 helper, Ethers v6, Contract ABI & cấu hình
+│   │   │   ├── page.tsx            # Trang chủ: tìm kiếm, quét QR & danh sách lô hàng
+│   │   │   ├── portal/page.tsx     # Cổng nhập liệu 4 vai trò (Blockchain-First + QR Modal)
+│   │   │   ├── trace/page.tsx      # Trang tra cứu công khai
+│   │   │   ├── trace/[batchId]/    # Chi tiết 4 bảng nguồn gốc, CID, Lightbox ảnh & QR tải về
+│   │   │   ├── register/page.tsx   # Đăng ký ví & Đổi vai trò thử nghiệm cho Admin
+│   │   │   ├── admin/page.tsx      # Duyệt hồ sơ & cấp quyền on-chain (grantRole)
+│   │   │   └── superadmin/page.tsx # Bảng điều khiển Superadmin
+│   │   ├── components/             # Navbar, QrScannerModal, CopyableAddress, DateInput, ToastProvider
+│   │   └── lib/                    # web3.ts (gas override, 1-click RPC), constants.ts, ABI
 │   └── Dockerfile
-├── contracts/                    # Mã nguồn Smart Contract & Script Hardhat
-│   ├── contracts/
-│   │   └── SupplyChainProof.sol  # Smart Contract lõi lưu trữ bằng chứng bất biến
-│   ├── scripts/
-│   │   └── deploy.js             # Script deploy tự động lên mạng Polygon Amoy
+├── contracts/                      # Hardhat + OpenZeppelin Contracts
+│   ├── contracts/SupplyChainProof.sol
+│   ├── scripts/                    # deploy.js, grantAdmin.js
+│   ├── test/SupplyChainProof.test.js
 │   └── hardhat.config.js
 ├── nginx/
-│   └── nginx.conf                # Cấu hình Nginx Reverse Proxy, SSL & Routing
-├── docker-compose.yml            # Cấu hình triển khai toàn bộ ứng dụng
-└── README.md                     # Tài liệu hướng dẫn toàn diện của dự án
-```
-
----
-
-## 📄 9. Thông Tin Học Thuật & Bản Quyền
-
-* **Đề tài:** Ứng dụng Công nghệ Blockchain trong Quản lý & Truy xuất Nguồn gốc Chuỗi Cung ứng Nông sản.
-* **Đơn vị:** Học viện Công nghệ Bưu chính Viễn thông (PTIT).
-* **Bản quyền:** Dự án phục vụ mục đích nghiên cứu học thuật và thực tiễn, phân phối theo giấy phép mã nguồn mở MIT.
+│   ├── nginx.conf                  # Reverse Proxy + SSL cho môi trường chuẩn
+│   └── nginx.aws.conf              # Reverse Proxy + SSL cho triển khai AWS EC2
+├── scripts/
+│   └── setup-aws-ec2.sh            # Script cài Docker + 2GB Swap cho Ubuntu EC2
+├── shared/
+│   └── contract-deployment.json    # Thông tin deploy & ABI dùng chung
+├── docker-compose.yml              # Cấu hình build local từ source
+├── docker-compose.aws.yml          # Cấu hình chạy ảnh GHCR trên AWS EC2 (+ profile tunnel)
+├── DOCS_THUYET_TRINH.md            # Tài liệu chuyên sâu toàn bộ dự án phục vụ thuyết trình
+└── README.md                       # Tài liệu tổng quan & hướng dẫn vận hành
