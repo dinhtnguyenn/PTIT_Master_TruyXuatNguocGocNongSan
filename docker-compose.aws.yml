@@ -1,0 +1,107 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agritrace-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-AgriTrace2026Secure}
+      - POSTGRES_DB=${POSTGRES_DB:-agritrace_db}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-agritrace_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agritrace-net
+
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-dinhtnguyenn}/agritrace-backend:${IMAGE_TAG:-latest}
+    container_name: agritrace-backend
+    restart: unless-stopped
+    environment:
+      - PORT=4000
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-AgriTrace2026Secure}@postgres:5432/${POSTGRES_DB:-agritrace_db}
+      - RPC_URL=${RPC_URL:-https://polygon-amoy.drpc.org}
+      - CONTRACT_ADDRESS=${CONTRACT_ADDRESS:-0x68Af0988167fddD7Eb5CE70485EA41f3A4a582a6}
+      - PINATA_JWT=${PINATA_JWT:-}
+      - PINATA_API_KEY=${PINATA_API_KEY:-}
+      - PINATA_SECRET_API_KEY=${PINATA_SECRET_API_KEY:-}
+      - PINATA_GATEWAY=${PINATA_GATEWAY:-https://gateway.pinata.cloud/ipfs}
+    volumes:
+      - backend_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agritrace-net
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-dinhtnguyenn}/agritrace-frontend:${IMAGE_TAG:-latest}
+    container_name: agritrace-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agritrace-net
+
+  nginx:
+    image: nginx:alpine
+    container_name: agritrace-nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.aws.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - backend
+      - frontend
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agritrace-net
+
+  # Optional free HTTPS tunnel (enable with: docker compose -f docker-compose.aws.yml --profile tunnel up -d)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: agritrace-tunnel
+    restart: unless-stopped
+    profiles: ["tunnel"]
+    command: tunnel --no-autoupdate --url http://nginx:80
+    depends_on:
+      - nginx
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - agritrace-net
+
+volumes:
+  postgres_data:
+  backend_uploads:
+
+networks:
+  agritrace-net:
+    driver: bridge
