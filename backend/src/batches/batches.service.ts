@@ -546,7 +546,7 @@ export class BatchesService {
     const expectedDbStage = STAGE_ENUM_TO_DB[stageNum];
     const stageText = STAGE_NAMES[stageNum] || 'Chưa xác định';
 
-    if (!expectedDbStage || dbBatch.stage !== expectedDbStage || dbBatch.productName !== proof.productName) {
+    if (!expectedDbStage || dbBatch.stage !== expectedDbStage) {
       return { verified: false, currentStage: stageNum, error: integrityFailedMsg };
     }
 
